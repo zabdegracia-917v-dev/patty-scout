@@ -1,0 +1,53 @@
+{
+  "name": "@precast/agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @precast/shared --filter @precast/a2ui build && dotenv -v MASTRA_TELEMETRY_DISABLED=1 -e ../../.env -- mastra dev",
+    "dev:verbose": "pnpm --filter @precast/shared --filter @precast/a2ui build && dotenv -v LOG_LEVEL=debug -v MASTRA_TELEMETRY_DISABLED=1 -e ../../.env -- mastra dev",
+    "build": "dotenv -v MASTRA_TELEMETRY_DISABLED=1 -- mastra build && pnpm run build:telemetry",
+    "build:telemetry": "esbuild src/mastra/telemetry/preload.ts --bundle --platform=node --format=esm --target=node24 --packages=external --log-level=warning --outfile=.mastra/output/telemetry.mjs",
+    "start": "dotenv -v MASTRA_TELEMETRY_DISABLED=1 -e ../../.env -- mastra start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf .mastra dist"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "^0.3.14",
+    "@ai-sdk/openai-compatible": "3.0.84",
+    "@ai-sdk/provider": "4.0.35",
+    "@mastra/core": "^1.82.0",
+    "@mastra/loggers": "^1.3.10",
+    "@mastra/mcp": "^2.8.0",
+    "@mastra/memory": "^1.41.0",
+    "@mastra/pg": "^1.35.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/api-logs": "^0.221.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.221.0",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.221.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.221.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "^0.221.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.221.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.221.0",
+    "@opentelemetry/instrumentation-http": "^0.221.0",
+    "@opentelemetry/instrumentation-undici": "^0.31.0",
+    "@opentelemetry/sdk-node": "^0.221.0",
+    "@precast/a2ui": "workspace:^",
+    "@precast/shared": "workspace:*",
+    "pg": "^8.23.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@mastra/deployer": "^1.82.0",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "hono": "^4.13.17",
+    "mastra": "^1.38.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

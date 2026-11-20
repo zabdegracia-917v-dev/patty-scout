@@ -1,0 +1,17 @@
+# AGENT_SPEC — Scout
+
+**Purpose.** Find upcoming events where the growth team can meet the clients it wants, and
+put them in front of the team with a clear case for or against the spend.
+
+| Ability               | Function                                                              | Tool                    | Status                  |
+| --------------------- | --------------------------------------------------------------------- | ----------------------- | ----------------------- |
+| Know what to look for | Read the input sheet                                                  | `get_input_sheet`       | Real (Postgres)         |
+| Learn from the team   | Past relevance by event type and industry                             | `get_past_relevance`    | Real                    |
+| Plan the search (A1)  | Save 4–8 keyword searches with reasons                                | `save_keyword_searches` | Real                    |
+| Find events (A2)      | Search Google, Eventbrite, LinkedIn via Google                        | `find_upcoming_events`  | **MOCK** (sample index) |
+| Track events (A3)     | Append to the tracker with score, why and spend case; skip duplicates | `add_events_to_tracker` | Real                    |
+| Report (A4)           | Searches, found, added, duplicates, failures, date                    | run row + reply         | Real                    |
+
+Rules: event details come only from search results; never edit or remove tracker rows;
+never decide attendance. Every write takes the run id the web app created and stops once
+that run is over.

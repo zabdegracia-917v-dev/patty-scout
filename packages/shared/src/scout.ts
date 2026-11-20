@@ -1,0 +1,608 @@
+/**
+ * Scout — leads and events discovery (Backline flowchart 1).
+ *
+ * The growth team fills in the input sheet (event types, industries, client profiles).
+ * Scout turns it into keyword searches, finds upcoming events, appends new ones to the
+ * events tracker (never edits or deletes, skips duplicates) and reports the run. The
+ * team rates each event's relevance and decides which to attend and who goes.
+ *
+ * Types, SQL and pure rules live here. Functions take any object with `query()` (a pg
+ * Pool), so this package needs no database driver.
+ */
+
+import { PROJECT_NAME } from './database.js';
+
+export interface Queryable {
+  query<R = unknown>(text: string, values?: unknown[]): Promise<{ rows: R[] }>;
+}
+
+export interface TeamMember {
+  email: string;
+  name: string;
+}
+
+/** H1 — what the growth team is looking for. */
+export interface InputSheet {
+  eventTypes: string[];
+  industries: string[];
+  clientProfiles: string;
+  regions: string[];
+  monthsAhead: number;
+}
+
+export const EVENT_SOURCES = ['google', 'eventbrite', 'linkedin'] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+
+export const EVENT_FORMATS = ['in_person', 'online', 'hybrid'] as const;
+export type EventFormat = (typeof EVENT_FORMATS)[number];
+
+export const RELEVANCE = ['high', 'medium', 'low'] as const;
+export type Relevance = (typeof RELEVANCE)[number];
+
+/** new: waiting for the team · attend: picked, with who goes · skip: not going. */
+export const DECISIONS = ['new', 'attend', 'skip'] as const;
+export type Decision = (typeof DECISIONS)[number];
+
+/** Event details, exactly as the search source gave them. */
+export interface EventDetails {
+  name: string;
+  url: string | null;
+  source: EventSource;
+  eventType: string;
+  industries: string[];
+  startsOn: string;
+  endsOn: string | null;
+  city: string;
+  format: EventFormat;
+  organizer: string | null;
+  ticketCost: string | null;
+  description: string;
+}
+
+/** One row of the events tracker. */
+export interface TrackedEvent extends EventDetails {
+  id: string;
+  /** Scout's view: 0–100 fit with the input sheet, why, and whether it is worth the spend. */
+  score: number;
+  why: string;
+  spendCase: string;
+  runId: string | null;
+  /** The growth team's view (H2, G1). */
+  rating: Relevance | null;
+  decision: Decision;
+  attendees: TeamMember[];
+  decidedBy: string | null;
+  createdAt: string;
+}
+
+export interface KeywordSearch {
+  query: string;
+  why: string;
+}
+
+export interface RunFailure {
+  query: string;
+  source: string;
+  error: string;
+}
+
+/** A4 — one discovery run, as it is reported. */
+export interface DiscoveryRun {
+  id: string;
+  status: 'running' | 'done' | 'failed';
+  startedBy: string;
+  startedAt: string;
+  finishedAt: string | null;
+  searches: KeywordSearch[];
+  found: number;
+  added: number;
+  duplicates: number;
+  failures: RunFailure[];
+  summary: string | null;
+}
+
+export const SCOUT_SCHEMA = `${PROJECT_NAME.replace(/[^a-z0-9]+/g, '_')}_app`;
+const P = `"${SCOUT_SCHEMA}".input_sheet`;
+const R = `"${SCOUT_SCHEMA}".run`;
+const E = `"${SCOUT_SCHEMA}".event`;
+
+/** What the team is looking for, until someone saves the input sheet (sample). */
+export const SAMPLE_INPUT_SHEET: InputSheet = {
+  eventTypes: ['Conference', 'Summit', 'Meetup', 'Trade show'],
+  industries: ['Banking', 'Fintech', 'Insurance', 'Telco'],
+  clientProfiles:
+    'Heads of digital, product and risk at Philippine banks, e-wallets and insurers with 500+ employees who onboard customers online.',
+  regions: ['Metro Manila', 'Cebu', 'Singapore'],
+  monthsAhead: 4,
+};
+
+// ── Pure rules ────────────────────────────────────────────────────────────────
+
+/**
+ * One tracker row per real event, wherever it was found: its web address without the
+ * query string, or its name and start date when there is no address.
+ */
+export function eventKey(e: Pick<EventDetails, 'name' | 'url' | 'startsOn'>): string {
+  if (e.url) {
+    try {
+      const u = new URL(e.url);
+      return `${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}`.toLowerCase();
+    } catch {
+      /* fall through to the name */
+    }
+  }
+  const name = e.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return `${name}|${e.startsOn.slice(0, 10)}`;
+}
+
+/** Events found on two sources under the same name and date are one event. */
+export function sameEvent(
+  a: Pick<EventDetails, 'name' | 'startsOn'>,
+  b: Pick<EventDetails, 'name' | 'startsOn'>,
+): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  return norm(a.name) === norm(b.name) && a.startsOn.slice(0, 10) === b.startsOn.slice(0, 10);
+}
+
+/** Only an http(s) address is shown as a link, so the tracker never links anywhere unsafe. */
+export function safeEventUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Upcoming means from today up to `monthsAhead` months out. */
+export function isUpcoming(startsOn: string, monthsAhead: number, now: Date): boolean {
+  const start = new Date(`${startsOn.slice(0, 10)}T00:00:00Z`);
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const limit = new Date(today);
+  limit.setUTCMonth(limit.getUTCMonth() + monthsAhead);
+  return start >= today && start <= limit;
+}
+
+/** G1: going needs a high or medium relevance rating and at least one person. */
+export function canAttend(rating: Relevance | null, attendees: TeamMember[]): boolean {
+  return (rating === 'high' || rating === 'medium') && attendees.length > 0;
+}
+
+const POINTS: Record<Relevance, number> = { high: 3, medium: 2, low: 1 };
+
+export interface RelevanceStat {
+  key: string;
+  rated: number;
+  /** Mean rating, 1 (low) to 3 (high). */
+  average: number;
+  attended: number;
+}
+
+/**
+ * Past relevance scores (A1's second input): how the team rated earlier events, by
+ * event type and by industry, so the next searches lean toward what they valued.
+ */
+export function pastRelevance(events: TrackedEvent[]): {
+  byEventType: RelevanceStat[];
+  byIndustry: RelevanceStat[];
+} {
+  const rated = events.filter((e) => e.rating);
+  const tally = (keysOf: (e: TrackedEvent) => string[]) => {
+    const m = new Map<string, { sum: number; rated: number; attended: number }>();
+    for (const e of rated) {
+      for (const k of keysOf(e)) {
+        const t = m.get(k) ?? { sum: 0, rated: 0, attended: 0 };
+        t.sum += POINTS[e.rating!];
+        t.rated += 1;
+        if (e.decision === 'attend') t.attended += 1;
+        m.set(k, t);
+      }
+    }
+    return [...m.entries()]
+      .map(([key, t]) => ({
+        key,
+        rated: t.rated,
+        average: Math.round((t.sum / t.rated) * 10) / 10,
+        attended: t.attended,
+      }))
+      .sort((a, b) => b.average - a.average || b.rated - a.rated);
+  };
+  return { byEventType: tally((e) => [e.eventType]), byIndustry: tally((e) => e.industries) };
+}
+
+/** Splits "Banking, Insurance" or one-per-line text into a clean list. */
+export function splitList(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** One CSV cell, quoted, and made safe to open in a spreadsheet (no formulas). */
+export function csvCell(raw: string): string {
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+const CSV_COLUMNS: { header: string; value: (e: TrackedEvent) => string }[] = [
+  { header: 'Event', value: (e) => e.name },
+  { header: 'Starts', value: (e) => e.startsOn },
+  { header: 'Ends', value: (e) => e.endsOn ?? '' },
+  { header: 'City', value: (e) => e.city },
+  { header: 'Format', value: (e) => e.format.replace('_', ' ') },
+  { header: 'Type', value: (e) => e.eventType },
+  { header: 'Industries', value: (e) => e.industries.join('; ') },
+  { header: 'Organizer', value: (e) => e.organizer ?? '' },
+  { header: 'Ticket', value: (e) => e.ticketCost ?? '' },
+  { header: 'Link', value: (e) => e.url ?? '' },
+  { header: 'Found on', value: (e) => e.source },
+  { header: 'Scout score', value: (e) => String(e.score) },
+  { header: 'Why', value: (e) => e.why },
+  { header: 'Worth the spend?', value: (e) => e.spendCase },
+  { header: 'Relevance', value: (e) => e.rating ?? '' },
+  { header: 'Decision', value: (e) => e.decision },
+  { header: 'Who goes', value: (e) => e.attendees.map((a) => a.name).join('; ') },
+];
+
+export function eventsToCsv(events: TrackedEvent[]): string {
+  const lines = [CSV_COLUMNS.map((c) => csvCell(c.header)).join(',')];
+  for (const e of events) lines.push(CSV_COLUMNS.map((c) => csvCell(c.value(e))).join(','));
+  return lines.join('\r\n') + '\r\n';
+}
+
+// ── Database ─────────────────────────────────────────────────────────────────
+
+export async function ensureScoutTables(db: Queryable): Promise<void> {
+  await db.query(`CREATE SCHEMA IF NOT EXISTS "${SCOUT_SCHEMA}"`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${P} (
+    id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    event_types text[] NOT NULL,
+    industries text[] NOT NULL,
+    client_profiles text NOT NULL,
+    regions text[] NOT NULL,
+    months_ahead int NOT NULL,
+    updated_by text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${R} (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    status text NOT NULL DEFAULT 'running',
+    started_by text NOT NULL,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    searches jsonb NOT NULL DEFAULT '[]'::jsonb,
+    seen jsonb NOT NULL DEFAULT '[]'::jsonb,
+    added int NOT NULL DEFAULT 0,
+    duplicates int NOT NULL DEFAULT 0,
+    failures jsonb NOT NULL DEFAULT '[]'::jsonb,
+    summary text
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${E} (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    event_key text NOT NULL UNIQUE,
+    name text NOT NULL,
+    url text,
+    source text NOT NULL,
+    event_type text NOT NULL,
+    industries text[] NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date,
+    city text NOT NULL,
+    format text NOT NULL,
+    organizer text,
+    ticket_cost text,
+    description text NOT NULL,
+    score int NOT NULL,
+    why text NOT NULL,
+    spend_case text NOT NULL,
+    run_id uuid,
+    rating text,
+    decision text NOT NULL DEFAULT 'new',
+    attendees jsonb NOT NULL DEFAULT '[]'::jsonb,
+    decided_by text,
+    decided_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+}
+
+export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
+  const { rows } = await db.query<{
+    event_types: string[];
+    industries: string[];
+    client_profiles: string;
+    regions: string[];
+    months_ahead: number;
+  }>(`SELECT * FROM ${P} WHERE id = 1`);
+  const r = rows[0];
+  return r
+    ? {
+        eventTypes: r.event_types,
+        industries: r.industries,
+        clientProfiles: r.client_profiles,
+        regions: r.regions,
+        monthsAhead: r.months_ahead,
+      }
+    : null;
+}
+
+export async function saveInputSheet(db: Queryable, s: InputSheet, by: string): Promise<void> {
+  await db.query(
+    `INSERT INTO ${P} (id, event_types, industries, client_profiles, regions, months_ahead, updated_by)
+     VALUES (1,$1,$2,$3,$4,$5,$6)
+     ON CONFLICT (id) DO UPDATE SET event_types = EXCLUDED.event_types, industries = EXCLUDED.industries,
+       client_profiles = EXCLUDED.client_profiles, regions = EXCLUDED.regions,
+       months_ahead = EXCLUDED.months_ahead, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [s.eventTypes, s.industries, s.clientProfiles, s.regions, s.monthsAhead, by],
+  );
+}
+
+interface RunRow {
+  id: string;
+  status: DiscoveryRun['status'];
+  started_by: string;
+  started_at: Date;
+  finished_at: Date | null;
+  searches: KeywordSearch[];
+  seen: string[];
+  added: number;
+  duplicates: number;
+  failures: RunFailure[];
+  summary: string | null;
+}
+
+function toRun(r: RunRow): DiscoveryRun {
+  return {
+    id: r.id,
+    status: r.status,
+    startedBy: r.started_by,
+    startedAt: new Date(r.started_at).toISOString(),
+    finishedAt: r.finished_at ? new Date(r.finished_at).toISOString() : null,
+    searches: r.searches ?? [],
+    found: (r.seen ?? []).length,
+    added: r.added,
+    duplicates: r.duplicates,
+    failures: r.failures ?? [],
+    summary: r.summary,
+  };
+}
+
+/** A new run, unless one is already going (one run at a time). */
+export async function startRun(db: Queryable, by: string): Promise<DiscoveryRun | null> {
+  // A run older than 15 minutes that never finished is treated as failed.
+  await db.query(
+    `UPDATE ${R} SET status = 'failed', finished_at = now()
+     WHERE status = 'running' AND started_at < now() - interval '15 minutes'`,
+  );
+  const { rows } = await db.query<RunRow>(
+    `INSERT INTO ${R} (started_by)
+     SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM ${R} WHERE status = 'running') RETURNING *`,
+    [by],
+  );
+  return rows[0] ? toRun(rows[0]) : null;
+}
+
+export async function getRun(db: Queryable, id: string): Promise<DiscoveryRun | null> {
+  const { rows } = await db.query<RunRow>(`SELECT * FROM ${R} WHERE id = $1`, [id]);
+  return rows[0] ? toRun(rows[0]) : null;
+}
+
+export async function listRuns(db: Queryable, limit = 20): Promise<DiscoveryRun[]> {
+  const { rows } = await db.query<RunRow>(`SELECT * FROM ${R} ORDER BY started_at DESC LIMIT $1`, [
+    limit,
+  ]);
+  return rows.map(toRun);
+}
+
+/** A1 — the keyword searches Scout built for this run. Only while it is running. */
+export async function saveSearches(
+  db: Queryable,
+  runId: string,
+  searches: KeywordSearch[],
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE ${R} SET searches = $2 WHERE id = $1 AND status = 'running' RETURNING id`,
+    [runId, JSON.stringify(searches)],
+  );
+  return rows.length > 0;
+}
+
+/** Remember which search results this run saw, so "found" counts each event once. */
+export async function recordSeen(db: Queryable, runId: string, keys: string[]): Promise<void> {
+  await db.query(
+    `UPDATE ${R} SET seen = (SELECT coalesce(jsonb_agg(DISTINCT k), '[]'::jsonb)
+       FROM jsonb_array_elements_text(seen || $2::jsonb) AS k)
+     WHERE id = $1`,
+    [runId, JSON.stringify(keys)],
+  );
+}
+
+export async function recordFailure(db: Queryable, runId: string, f: RunFailure): Promise<void> {
+  await db.query(`UPDATE ${R} SET failures = failures || $2::jsonb WHERE id = $1`, [
+    runId,
+    JSON.stringify([f]),
+  ]);
+}
+
+export async function finishRun(
+  db: Queryable,
+  runId: string,
+  outcome: { status: 'done' | 'failed'; summary: string | null },
+): Promise<DiscoveryRun | null> {
+  const { rows } = await db.query<RunRow>(
+    `UPDATE ${R} SET status = $2, summary = $3, finished_at = now()
+     WHERE id = $1 AND status = 'running' RETURNING *`,
+    [runId, outcome.status, outcome.summary],
+  );
+  return rows[0] ? toRun(rows[0]) : null;
+}
+
+interface EventRow {
+  id: string;
+  name: string;
+  url: string | null;
+  source: EventSource;
+  event_type: string;
+  industries: string[];
+  starts_on: Date | string;
+  ends_on: Date | string | null;
+  city: string;
+  format: EventFormat;
+  organizer: string | null;
+  ticket_cost: string | null;
+  description: string;
+  score: number;
+  why: string;
+  spend_case: string;
+  run_id: string | null;
+  rating: Relevance | null;
+  decision: Decision;
+  attendees: TeamMember[];
+  decided_by: string | null;
+  created_at: Date;
+}
+
+/** A `date` column arrives as a local-midnight Date; keep just the calendar day. */
+function day(d: Date | string): string {
+  if (typeof d === 'string') return d.slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function toEvent(r: EventRow): TrackedEvent {
+  return {
+    id: r.id,
+    name: r.name,
+    url: r.url,
+    source: r.source,
+    eventType: r.event_type,
+    industries: r.industries,
+    startsOn: day(r.starts_on),
+    endsOn: r.ends_on ? day(r.ends_on) : null,
+    city: r.city,
+    format: r.format,
+    organizer: r.organizer,
+    ticketCost: r.ticket_cost,
+    description: r.description,
+    score: r.score,
+    why: r.why,
+    spendCase: r.spend_case,
+    runId: r.run_id,
+    rating: r.rating,
+    decision: r.decision,
+    attendees: r.attendees ?? [],
+    decidedBy: r.decided_by,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+/**
+ * A3 — append an event to the tracker. Append only: an event already on the tracker
+ * (same address, or same name and date) is skipped and never changed.
+ */
+export async function appendEvent(
+  db: Queryable,
+  e: EventDetails & { score: number; why: string; spendCase: string; runId: string },
+): Promise<'added' | 'duplicate'> {
+  const { rows: existing } = await db.query<{ name: string; starts_on: Date | string }>(
+    `SELECT name, starts_on FROM ${E} WHERE starts_on = $1`,
+    [e.startsOn.slice(0, 10)],
+  );
+  const dup = existing.some((x) => sameEvent({ name: x.name, startsOn: day(x.starts_on) }, e));
+  const { rows } = dup
+    ? { rows: [] }
+    : await db.query(
+        `INSERT INTO ${E} (event_key, name, url, source, event_type, industries, starts_on, ends_on, city,
+           format, organizer, ticket_cost, description, score, why, spend_case, run_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+         ON CONFLICT (event_key) DO NOTHING RETURNING id`,
+        [
+          eventKey(e),
+          e.name,
+          safeEventUrl(e.url),
+          e.source,
+          e.eventType,
+          e.industries,
+          e.startsOn.slice(0, 10),
+          e.endsOn?.slice(0, 10) ?? null,
+          e.city,
+          e.format,
+          e.organizer,
+          e.ticketCost,
+          e.description,
+          Math.max(0, Math.min(100, Math.round(e.score))),
+          e.why,
+          e.spendCase,
+          e.runId,
+        ],
+      );
+  const outcome = rows.length ? 'added' : 'duplicate';
+  await db.query(
+    `UPDATE ${R} SET ${outcome === 'added' ? 'added = added + 1' : 'duplicates = duplicates + 1'}
+     WHERE id = $1`,
+    [e.runId],
+  );
+  return outcome;
+}
+
+/** Which of these are already on the tracker (by address, or by name and date). */
+export async function alreadyTracked(
+  db: Queryable,
+  events: Pick<EventDetails, 'name' | 'url' | 'startsOn'>[],
+): Promise<boolean[]> {
+  if (events.length === 0) return [];
+  const { rows } = await db.query<{ event_key: string; name: string; starts_on: Date | string }>(
+    `SELECT event_key, name, starts_on FROM ${E}`,
+  );
+  return events.map((e) =>
+    rows.some(
+      (r) =>
+        r.event_key === eventKey(e) || sameEvent({ name: r.name, startsOn: day(r.starts_on) }, e),
+    ),
+  );
+}
+
+export async function listEvents(db: Queryable): Promise<TrackedEvent[]> {
+  const { rows } = await db.query<EventRow>(
+    `SELECT * FROM ${E} ORDER BY starts_on, created_at LIMIT 500`,
+  );
+  return rows.map(toEvent);
+}
+
+export async function getEvent(db: Queryable, id: string): Promise<TrackedEvent | null> {
+  const { rows } = await db.query<EventRow>(`SELECT * FROM ${E} WHERE id = $1`, [id]);
+  return rows[0] ? toEvent(rows[0]) : null;
+}
+
+/** H2 and G1 — the team's rating, decision and who goes. */
+export async function decideEvent(
+  db: Queryable,
+  id: string,
+  change: { rating?: Relevance | null; decision?: Decision; attendees?: TeamMember[] },
+  by: string,
+): Promise<TrackedEvent | null> {
+  const { rows } = await db.query<EventRow>(
+    `UPDATE ${E} SET
+       rating = CASE WHEN $2 THEN $3 ELSE rating END,
+       decision = COALESCE($4, decision),
+       attendees = COALESCE($5::jsonb, attendees),
+       decided_by = $6, decided_at = now()
+     WHERE id = $1 RETURNING *`,
+    [
+      id,
+      change.rating !== undefined,
+      change.rating ?? null,
+      change.decision ?? null,
+      change.attendees ? JSON.stringify(change.attendees) : null,
+      by,
+    ],
+  );
+  return rows[0] ? toEvent(rows[0]) : null;
+}
