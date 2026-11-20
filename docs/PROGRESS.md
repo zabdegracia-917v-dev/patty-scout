@@ -77,28 +77,30 @@ You MUST update PROGRESS.md when you:
 - [~] Review gate: waiting on the person's feedback
 - [ ] Real event search (Google / Eventbrite / LinkedIn via Google)
 - [ ] Hand-off of picked events to outreach (flowchart 2)
-- [ ] Learning loop: review run, growth lead approves, versioned playbook
+- [x] Learning loop (built; live review waits on AgentBase credit, B-1): Scout reviews a run, growth lead approves or asks for a revision, versioned playbook with restore
 - [ ] Remove placeholder `example-agent` / `summary-agent` from the crew
 
 ---
 
 ## 4. Open Decisions
 
-| ID    | Decision                                                                       | Date       | Rationale                                            |
-| ----- | ------------------------------------------------------------------------------ | ---------- | ---------------------------------------------------- |
-| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation     | 2026-11-20 | Someone else now works on Envoy                      |
-| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail) |
+| ID    | Decision                                                                                                            | Date       | Rationale                                                     |
+| ----- | ------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------- |
+| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                          | 2026-11-20 | Someone else now works on Envoy                               |
+| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)          |
+| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced |
+| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced |
 
 ---
 
 ## 5. Known Blockers
 
-| ID  | Blocker                                                                                         | Impact                                           | Workaround                                                      |
-| --- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402 | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
-| B-2 | MOCK: event search (`apps/agents/src/mastra/tools/mocks/event-search-fixtures.ts`)              | Events are samples                               | Search MCP/API via AgentBase                                    |
-| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas   | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
-| B-4 | Deferred PoC tests: Playwright for the tracker (SCOUT-E2E-002) and input sheet (SCOUT-E2E-003)  | Owed at the hardening pass                       | Not Started rows in TEST_CASES                                  |
+| ID  | Blocker                                                                                                                       | Impact                                           | Workaround                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                               | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
+| B-2 | MOCK: event search (`apps/agents/src/mastra/tools/mocks/event-search-fixtures.ts`)                                            | Events are samples                               | Search MCP/API via AgentBase                                    |
+| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                 | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
+| B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout | Review wording unproven                          | Run "Review the last run" once credit is back                   |
 
 ---
 
@@ -124,6 +126,7 @@ You MUST update PROGRESS.md when you:
 
 ## 8. Session Log
 
+<auto-journal: 2026-11-20 06:04:55 — file edit>
 <auto-journal: 2026-11-20 03:03:23 — file edit>
 
 <auto-journal: 2026-11-20 02:58:06 — file edit>
@@ -133,6 +136,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-11-20 · Claude Code · Scout learning loop + owed browser tests ·** After the person's go-ahead on the PoC. Playbook (`playbook` versions, never edited, and `playbook_proposal` in `patty_scout_app`): **Review the last run** (`POST /api/playbook/review`) opens a proposal and asks Scout over A2A with its id only; Scout's `get_run_for_review` compares its scores with the team's ratings and picks, and `save_playbook_proposal` stores a review + add/remove rule changes (refuses changes that do nothing). The growth lead approves (new version, refused if the playbook moved on since the review), rejects, or gives feedback for Scout to revise. Any version, including the empty start, can be restored as a new version. Discovery runs now read `get_playbook` and follow its rules. New `/playbook` page and nav. Agent failures now show a plain message instead of "JSON-RPC -32603". **Verified:** verify:poc ✓, lint ✓, unit 598 ✓ (new `playbook-routes.spec.ts` 7, `applyRuleChanges`/`noOpChanges`), E2E 26/26 ✓ (new `e2e/scout.spec.ts`: tracker, input sheet, playbook). Live: approve → v1 and restore → v2 worked in the browser with a script standing in for Scout (test rows deleted after); "Review the last run" failed cleanly on the AgentBase 402 with no review left stuck. **Not verified:** Scout writing a real review (B-1).
 
 - **2026-11-20 · Claude Code · Scout PoC (Backline flowchart 1) ·** New project `patty-scout` in `~/Projects/patty-scout`, from the Envoy project's foundation (sign-in, Nova, AgentBase, Postgres) with fresh git history; Envoy code and docs removed. Ports 47319/47320. Model `packages/shared/src/scout.ts` (schema `patty_scout_app`: `input_sheet`, `run`, `event`); rules `eventKey`/`sameEvent` (duplicates across sites), `isUpcoming`, `canAttend` (high/medium + someone going), `pastRelevance`, CSV with formula guard. Agent `scout` + tools: `get_input_sheet`, `get_past_relevance`, `save_keyword_searches`, `find_upcoming_events` (MOCK index), `add_events_to_tracker` (details copied from search results, append only). `POST /api/runs` creates the run, calls Scout over A2A with the run id only, and records done/failed. Web: Events (tracker + run report), Input sheet, Ask Scout. **Verified:** verify:poc ✓, lint ✓, unit 589 ✓, E2E 22/22 ✓; live: run built 6 searches, found 9, added 4 (cross-site duplicate merged), then failed on AgentBase 402 (credit below zero, B-1); rate → who goes → attend works. Fixed: rating an event no longer jumps to the next one. Hannibal also 402 → shares Envoy's DB for now (B-3).
 

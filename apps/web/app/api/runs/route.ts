@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { finishRun, listRuns, startRun } from '@precast/shared';
 import { callAgent } from '../../lib/a2a-client';
 import { resourceIdFor } from '../../lib/agent-context';
+import { SCOUT_UNAVAILABLE } from '../../lib/agent-failure';
 import { getSignedInUser } from '../../lib/auth';
 import { scoutDb } from '../../lib/scout-db';
 import { log } from '../../lib/logger';
@@ -44,10 +45,7 @@ export async function POST(request: Request) {
   });
   if (!reply.ok) {
     log.error({ runId: run.id, status: reply.status, error: reply.error }, 'discovery run failed');
-    return NextResponse.json(
-      { run: done, error: reply.error ?? 'Scout could not finish the run.' },
-      { status: 502 },
-    );
+    return NextResponse.json({ run: done, error: SCOUT_UNAVAILABLE }, { status: 502 });
   }
   log.info({ runId: run.id, added: done?.added, by: user.id }, 'discovery run finished');
   return NextResponse.json({ run: done });

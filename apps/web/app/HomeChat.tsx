@@ -10,6 +10,7 @@ import { AccountBar } from './AccountBar';
 import { AgentChat } from './AgentChat';
 import { EventsTracker } from './EventsTracker';
 import { InputSheet } from './InputSheet';
+import { Playbook } from './Playbook';
 import { authClient } from './lib/auth-client';
 
 /**
@@ -17,10 +18,11 @@ import { authClient } from './lib/auth-client';
  * signed-in person. The routes enforce the same rule (401 without a session); this is
  * the page's half.
  */
-type View = 'events' | 'input' | 'chat';
+type View = 'events' | 'input' | 'playbook' | 'chat';
 const NAV: { view: View; href: string; label: string }[] = [
   { view: 'events', href: '/', label: 'Events' },
   { view: 'input', href: '/input-sheet', label: 'Input sheet' },
+  { view: 'playbook', href: '/playbook', label: 'Playbook' },
   { view: 'chat', href: '/chat', label: 'Ask Scout' },
 ];
 
@@ -68,7 +70,15 @@ export function HomeChat({ view = 'events' }: { view?: View }) {
         </nav>
         <AccountBar email={data.user.email} />
       </div>
-      {view === 'chat' ? <AgentChat /> : view === 'input' ? <InputSheet /> : <EventsTracker />}
+      {view === 'chat' ? (
+        <AgentChat />
+      ) : view === 'input' ? (
+        <InputSheet />
+      ) : view === 'playbook' ? (
+        <Playbook />
+      ) : (
+        <EventsTracker />
+      )}
     </div>
   );
 }

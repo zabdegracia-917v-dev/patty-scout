@@ -13,6 +13,10 @@ import {
   recordFailure,
   recordSeen,
   saveSearches,
+  currentPlaybook,
+  getProposal,
+  noOpChanges,
+  saveProposalDraft,
   type EventDetails,
 } from '@precast/shared';
 import { scoutDb } from '../lib/scout-db';
@@ -154,10 +158,107 @@ export const addEventsTool = createTool({
   },
 });
 
+export const getPlaybookTool = createTool({
+  id: 'get_playbook',
+  description:
+    'The playbook the growth lead approved: rules learned from earlier runs. Every discovery run follows it when building searches and scoring events.',
+  inputSchema: z.object({}),
+  execute: async () => {
+    const p = await currentPlaybook(await scoutDb());
+    return { version: p.version, rules: p.rules };
+  },
+});
+
+export const getRunForReviewTool = createTool({
+  id: 'get_run_for_review',
+  description:
+    'For a playbook review (L1): the run, its searches, every event it added with your score next to the ' +
+    "team's rating and decision, past relevance, the current playbook rules, and the lead's feedback if they asked for a revision.",
+  inputSchema: z.object({ proposalId: z.string().uuid() }),
+  execute: async ({ proposalId }) => {
+    const db = await scoutDb();
+    const p = await getProposal(db, proposalId);
+    if (!p || p.status !== 'drafting')
+      return { found: false, reason: 'No review is waiting for you.' };
+    const run = p.runId ? await getRun(db, p.runId) : null;
+    const all = await listEvents(db);
+    const events = (run ? all.filter((e) => e.runId === run.id) : all).map((e) => ({
+      name: e.name,
+      eventType: e.eventType,
+      industries: e.industries,
+      city: e.city,
+      format: e.format,
+      ticketCost: e.ticketCost,
+      yourScore: e.score,
+      teamRating: e.rating,
+      teamDecision: e.decision,
+      going: e.attendees.length,
+    }));
+    const playbook = await currentPlaybook(db);
+    return {
+      found: true,
+      searches: run?.searches ?? [],
+      events,
+      unratedCount: events.filter((e) => !e.teamRating).length,
+      pastRelevance: pastRelevance(all),
+      playbook: { version: playbook.version, rules: playbook.rules },
+      earlierDraft: p.review ? { review: p.review, changes: p.changes } : null,
+      leadFeedback: p.feedback,
+    };
+  },
+});
+
+export const saveProposalTool = createTool({
+  id: 'save_playbook_proposal',
+  description:
+    'Save your review (L1) and the playbook changes you suggest, for the growth lead to approve. ' +
+    'Each change adds or removes one short, specific rule, with the evidence from the ratings as its reason. ' +
+    'To remove a rule, copy it exactly from the current playbook.',
+  inputSchema: z.object({
+    proposalId: z.string().uuid(),
+    review: z
+      .string()
+      .min(10)
+      .max(2000)
+      .describe('What the ratings and picks show, in a few sentences'),
+    changes: z
+      .array(
+        z.object({
+          change: z.enum(['add', 'remove']),
+          rule: z.string().min(5).max(300),
+          reason: z.string().min(5).max(400),
+        }),
+      )
+      .max(8),
+  }),
+  execute: async ({ proposalId, review, changes }) => {
+    const db = await scoutDb();
+    const p = await getProposal(db, proposalId);
+    if (!p || p.status !== 'drafting')
+      return { saved: false, reason: 'No review is waiting for you.' };
+    const rules = (await currentPlaybook(db)).rules;
+    const useless = noOpChanges(rules, changes);
+    if (useless.length) {
+      return {
+        saved: false,
+        reason:
+          'Some changes do nothing (adding a rule already there, or removing one that is not, word for word): ' +
+          useless.map((c) => `${c.change} "${c.rule}"`).join('; '),
+      };
+    }
+    return (await saveProposalDraft(db, proposalId, { review, changes }))
+      ? { saved: true }
+      : { saved: false, reason: 'No review is waiting for you.' };
+  },
+});
+
 export const scoutTools = {
   getInputSheetTool,
   getPastRelevanceTool,
   saveSearchesTool,
   findEventsTool,
   addEventsTool,
+  getPlaybookTool,
+  getRunForReviewTool,
+  saveProposalTool,
 };

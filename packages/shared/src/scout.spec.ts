@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyRuleChanges,
+  noOpChanges,
   canAttend,
   csvCell,
   eventKey,
@@ -114,5 +116,31 @@ describe('CSV export', () => {
       .split('\r\n');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('"Ana"');
+  });
+});
+
+describe('playbook changes', () => {
+  it('adds new rules, skips repeats, removes exact matches ignoring case and spacing', () => {
+    expect(
+      applyRuleChanges(
+        ['Prefer Metro Manila', 'Skip webinars'],
+        [
+          { change: 'add', rule: '  Score trade shows lower ', reason: 'x' },
+          { change: 'add', rule: 'prefer metro manila', reason: 'x' },
+          { change: 'remove', rule: 'skip  WEBINARS', reason: 'x' },
+        ],
+      ),
+    ).toEqual(['Prefer Metro Manila', 'Score trade shows lower']);
+  });
+  it('finds changes that would do nothing', () => {
+    const useless = noOpChanges(
+      ['A rule'],
+      [
+        { change: 'add', rule: 'a rule', reason: 'x' },
+        { change: 'remove', rule: 'Not there', reason: 'x' },
+        { change: 'add', rule: 'New', reason: 'x' },
+      ],
+    );
+    expect(useless.map((c) => c.rule)).toEqual(['a rule', 'Not there']);
   });
 });

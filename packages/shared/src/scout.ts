@@ -311,6 +311,7 @@ export async function ensureScoutTables(db: Queryable): Promise<void> {
     decided_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now()
   )`);
+  await ensurePlaybookTables(db);
 }
 
 export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
@@ -605,4 +606,320 @@ export async function decideEvent(
     ],
   );
   return rows[0] ? toEvent(rows[0]) : null;
+}
+
+// ── Learning loop: playbook (L1 → growth lead → L2) ──────────────────────────
+
+/** One playbook rule change Scout proposes after reviewing a run. */
+export interface RuleChange {
+  change: 'add' | 'remove';
+  rule: string;
+  reason: string;
+}
+
+/** A version of the playbook: the rules every run starts from. Never edited, only replaced. */
+export interface PlaybookVersion {
+  version: number;
+  rules: string[];
+  note: string;
+  approvedBy: string;
+  proposalId: string | null;
+  /** When this version restores an older one. */
+  restoredFrom: number | null;
+  createdAt: string;
+}
+
+export const PROPOSAL_STATUSES = ['drafting', 'pending', 'approved', 'rejected'] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+/** L1 — Scout's review of a run and the changes it suggests, waiting for the growth lead. */
+export interface PlaybookProposal {
+  id: string;
+  runId: string | null;
+  status: ProposalStatus;
+  /** The playbook version the changes apply to. */
+  baseVersion: number;
+  review: string;
+  changes: RuleChange[];
+  /** The lead's feedback on an earlier draft, if they asked for a revision. */
+  feedback: string | null;
+  requestedBy: string;
+  decidedBy: string | null;
+  createdAt: string;
+}
+
+const PB = `"${SCOUT_SCHEMA}".playbook`;
+const PP = `"${SCOUT_SCHEMA}".playbook_proposal`;
+
+/** Pure: the rules after applying changes. Adds skip exact repeats; removes need an exact match. */
+export function applyRuleChanges(rules: string[], changes: RuleChange[]): string[] {
+  const norm = (r: string) => r.trim().replace(/\s+/g, ' ');
+  let next = rules.map(norm);
+  for (const c of changes) {
+    const rule = norm(c.rule);
+    if (!rule) continue;
+    if (c.change === 'add' && !next.some((r) => r.toLowerCase() === rule.toLowerCase())) {
+      next.push(rule);
+    } else if (c.change === 'remove') {
+      next = next.filter((r) => r.toLowerCase() !== rule.toLowerCase());
+    }
+  }
+  return next;
+}
+
+/** Pure: changes that would do nothing (adding a rule already there, removing one that is not). */
+export function noOpChanges(rules: string[], changes: RuleChange[]): RuleChange[] {
+  const has = (r: string) => rules.some((x) => x.trim().toLowerCase() === r.trim().toLowerCase());
+  return changes.filter((c) => (c.change === 'add' ? has(c.rule) : !has(c.rule)));
+}
+
+export async function ensurePlaybookTables(db: Queryable): Promise<void> {
+  await db.query(`CREATE TABLE IF NOT EXISTS ${PB} (
+    version int PRIMARY KEY,
+    rules jsonb NOT NULL,
+    note text NOT NULL,
+    approved_by text NOT NULL,
+    proposal_id uuid,
+    restored_from int,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${PP} (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id uuid,
+    status text NOT NULL DEFAULT 'drafting',
+    base_version int NOT NULL,
+    review text NOT NULL DEFAULT '',
+    changes jsonb NOT NULL DEFAULT '[]'::jsonb,
+    feedback text,
+    requested_by text NOT NULL,
+    decided_by text,
+    decided_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+}
+
+interface PlaybookRow {
+  version: number;
+  rules: string[];
+  note: string;
+  approved_by: string;
+  proposal_id: string | null;
+  restored_from: number | null;
+  created_at: Date;
+}
+
+function toVersion(r: PlaybookRow): PlaybookVersion {
+  return {
+    version: r.version,
+    rules: r.rules,
+    note: r.note,
+    approvedBy: r.approved_by,
+    proposalId: r.proposal_id,
+    restoredFrom: r.restored_from,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+/** The current playbook, or version 0 (no rules) before anything is approved. */
+export async function currentPlaybook(db: Queryable): Promise<PlaybookVersion> {
+  const { rows } = await db.query<PlaybookRow>(`SELECT * FROM ${PB} ORDER BY version DESC LIMIT 1`);
+  return rows[0]
+    ? toVersion(rows[0])
+    : {
+        version: 0,
+        rules: [],
+        note: 'Empty playbook',
+        approvedBy: '',
+        proposalId: null,
+        restoredFrom: null,
+        createdAt: new Date(0).toISOString(),
+      };
+}
+
+export async function playbookHistory(db: Queryable): Promise<PlaybookVersion[]> {
+  const { rows } = await db.query<PlaybookRow>(
+    `SELECT * FROM ${PB} ORDER BY version DESC LIMIT 100`,
+  );
+  return rows.map(toVersion);
+}
+
+/** Add a version on top of `expectedVersion`. Null if someone else changed it first. */
+async function addVersion(
+  db: Queryable,
+  expectedVersion: number,
+  v: {
+    rules: string[];
+    note: string;
+    approvedBy: string;
+    proposalId?: string;
+    restoredFrom?: number;
+  },
+): Promise<PlaybookVersion | null> {
+  const { rows } = await db.query<PlaybookRow>(
+    `INSERT INTO ${PB} (version, rules, note, approved_by, proposal_id, restored_from)
+     SELECT $1 + 1, $2, $3, $4, $5, $6
+     WHERE coalesce((SELECT max(version) FROM ${PB}), 0) = $1
+     ON CONFLICT (version) DO NOTHING RETURNING *`,
+    [
+      expectedVersion,
+      JSON.stringify(v.rules),
+      v.note,
+      v.approvedBy,
+      v.proposalId ?? null,
+      v.restoredFrom ?? null,
+    ],
+  );
+  return rows[0] ? toVersion(rows[0]) : null;
+}
+
+/** Reversible: restoring makes a new version with an older version's rules. History is kept. */
+export async function restorePlaybook(
+  db: Queryable,
+  version: number,
+  by: string,
+): Promise<PlaybookVersion | null> {
+  const { rows } = await db.query<PlaybookRow>(`SELECT * FROM ${PB} WHERE version = $1`, [version]);
+  const old = rows[0];
+  const current = await currentPlaybook(db);
+  if (!old && version !== 0) return null;
+  return addVersion(db, current.version, {
+    rules: old ? old.rules : [],
+    note: `Restored version ${version}`,
+    approvedBy: by,
+    restoredFrom: version,
+  });
+}
+
+interface ProposalRow {
+  id: string;
+  run_id: string | null;
+  status: ProposalStatus;
+  base_version: number;
+  review: string;
+  changes: RuleChange[];
+  feedback: string | null;
+  requested_by: string;
+  decided_by: string | null;
+  created_at: Date;
+}
+
+function toProposal(r: ProposalRow): PlaybookProposal {
+  return {
+    id: r.id,
+    runId: r.run_id,
+    status: r.status,
+    baseVersion: r.base_version,
+    review: r.review,
+    changes: r.changes ?? [],
+    feedback: r.feedback,
+    requestedBy: r.requested_by,
+    decidedBy: r.decided_by,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+export async function getProposal(db: Queryable, id: string): Promise<PlaybookProposal | null> {
+  const { rows } = await db.query<ProposalRow>(`SELECT * FROM ${PP} WHERE id = $1`, [id]);
+  return rows[0] ? toProposal(rows[0]) : null;
+}
+
+export async function listProposals(db: Queryable, limit = 20): Promise<PlaybookProposal[]> {
+  const { rows } = await db.query<ProposalRow>(
+    `SELECT * FROM ${PP} ORDER BY created_at DESC LIMIT $1`,
+    [limit],
+  );
+  return rows.map(toProposal);
+}
+
+/**
+ * Open a review (L1) for a run, unless one is already open. Old drafts that never finished
+ * (Scout failed) are dropped after 15 minutes.
+ */
+export async function openProposal(
+  db: Queryable,
+  p: { runId: string | null; requestedBy: string },
+): Promise<PlaybookProposal | null> {
+  await db.query(
+    `UPDATE ${PP} SET status = 'rejected', decided_at = now(), feedback = coalesce(feedback, 'Review did not finish')
+     WHERE status = 'drafting' AND created_at < now() - interval '15 minutes'`,
+  );
+  const base = await currentPlaybook(db);
+  const { rows } = await db.query<ProposalRow>(
+    `INSERT INTO ${PP} (run_id, base_version, requested_by)
+     SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM ${PP} WHERE status IN ('drafting', 'pending'))
+     RETURNING *`,
+    [p.runId, base.version, p.requestedBy],
+  );
+  return rows[0] ? toProposal(rows[0]) : null;
+}
+
+/** Scout fills in its review. Only while drafting, so it cannot rewrite a decided proposal. */
+export async function saveProposalDraft(
+  db: Queryable,
+  id: string,
+  draft: { review: string; changes: RuleChange[] },
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE ${PP} SET review = $2, changes = $3, status = 'pending'
+     WHERE id = $1 AND status = 'drafting' RETURNING id`,
+    [id, draft.review, JSON.stringify(draft.changes)],
+  );
+  return rows.length > 0;
+}
+
+/** The lead asks for a revision: back to drafting, with their feedback for Scout. */
+export async function requestRevision(
+  db: Queryable,
+  id: string,
+  feedback: string,
+): Promise<PlaybookProposal | null> {
+  const { rows } = await db.query<ProposalRow>(
+    `UPDATE ${PP} SET status = 'drafting', feedback = $2 WHERE id = $1 AND status = 'pending' RETURNING *`,
+    [id, feedback],
+  );
+  return rows[0] ? toProposal(rows[0]) : null;
+}
+
+/** Put a revision that Scout did not finish back in front of the lead. */
+export async function revertToPending(db: Queryable, id: string): Promise<void> {
+  await db.query(
+    `UPDATE ${PP} SET status = 'pending' WHERE id = $1 AND status = 'drafting' AND review <> ''`,
+    [id],
+  );
+}
+
+export async function rejectProposal(db: Queryable, id: string, by: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE ${PP} SET status = 'rejected', decided_by = $2, decided_at = now()
+     WHERE id = $1 AND status IN ('pending', 'drafting') RETURNING id`,
+    [id, by],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * The growth lead approves (L2): the changes become the next playbook version. Refused if
+ * the playbook moved on since the review, so changes never apply to rules nobody reviewed.
+ */
+export async function approveProposal(
+  db: Queryable,
+  id: string,
+  by: string,
+): Promise<{ version: PlaybookVersion } | { error: 'not_pending' | 'stale' }> {
+  const p = await getProposal(db, id);
+  if (!p || p.status !== 'pending') return { error: 'not_pending' };
+  const current = await currentPlaybook(db);
+  if (current.version !== p.baseVersion) return { error: 'stale' };
+  const version = await addVersion(db, current.version, {
+    rules: applyRuleChanges(current.rules, p.changes),
+    note: p.changes.map((c) => `${c.change === 'add' ? 'Added' : 'Removed'}: ${c.rule}`).join('; '),
+    approvedBy: by,
+    proposalId: id,
+  });
+  if (!version) return { error: 'stale' };
+  await db.query(
+    `UPDATE ${PP} SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1`,
+    [id, by],
+  );
+  return { version };
 }

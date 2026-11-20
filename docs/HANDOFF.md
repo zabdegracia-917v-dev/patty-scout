@@ -18,13 +18,15 @@
 - **AgentBase credit is below zero** (HTTP 402): discovery stops part way. The 2026-11-20 run added 4 events before it hit this.
 - Shares Envoy's Postgres in its own `patty_scout_*` schemas (Hannibal also 402).
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
+- **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
+- Unit 598 ✓, E2E 26/26 ✓.
 - Placeholder `example-agent` / `summary-agent` are still in the crew. `precast.lock.json` still names the origin project (never hand-edited).
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Review gate: collect the person's reaction to the Scout tracker before hardening.
-2. Once AgentBase credit is topped up: re-run discovery end to end, then `pnpm db:provision` for Scout's own database.
-3. Then: real event search, hand-off of picked events to outreach, the learning loop, deferred Playwright specs (SCOUT-E2E-002/003).
+1. Once AgentBase credit is back: run discovery end to end, then **Review the last run** on `/playbook` and check the suggestions read well.
+2. `pnpm db:provision` for Scout's own database (also blocked by the credit).
+3. Then: real event search, and the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
 
 ## 3. Resume prompt (paste into the next agent)
 
@@ -107,7 +109,8 @@ apps/web/app/InputSheet.tsx  ← /input-sheet: what Scout looks for
 apps/web/app/api/{events,input-sheet,runs,team}/ ← Scout routes (all 401 when signed out)
 apps/agents/src/mastra/agents/scout.ts ← Scout (discovery run)
 apps/agents/src/mastra/tools/scout-tools.ts ← Scout's tools (mock search in tools/mocks/event-search-fixtures.ts)
-packages/shared/src/scout.ts ← input sheet, runs, events tracker (SQL + pure rules)
+apps/web/app/Playbook.tsx    ← /playbook: Scout's review, approve / reject / revise, history + restore
+packages/shared/src/scout.ts ← input sheet, runs, events tracker, playbook (SQL + pure rules)
 packages/shared/src/         ← env parser (zod, ESM) + Postgres-only DATABASE_URL validation + shared types
 templates/                   ← feed-forward planning docs (PRD, DATA_MODEL, AGENT_SPEC, DESIGN_SYSTEM)
 scripts/bootstrap.mjs        ← new-project bootstrap (rename + set-ports + deps + reset docs + blank git)
