@@ -84,6 +84,12 @@ lives in `src/mastra/` (`index.ts` instance, `agents/`, `tools/`). ESM, no decor
 > Eventbrite retired public event search in 2019, Google's Custom Search JSON API is closed
 > to new customers and ends 2027-01-01, and the AgentBase registry has no web search.
 > SerpApi free plan: 250 searches a month (a run uses about 6). Key is per-team (BYOK).
+> **Alternative: SearchApi** (`GET https://www.searchapi.io/api/v1/search?engine=google_events`,
+> key in an `Authorization: Bearer` header) when `SEARCHAPI_API_KEY` is set and
+> `SERPAPI_API_KEY` is not: the same Google Events data in a flatter shape (date as text, no
+> description or end date). 100 free searches, no credit card. Added 2026-11-20 because
+> SerpApi's phone verification was not working. Since 2026-11 Google Events returns nothing
+> for narrow searches ("tech events in …"), so Scout searches broadly and filters itself.
 
 > The model always comes from the organisation's **AgentBase LLM gateway**
 > (`@ai-sdk/openai-compatible` against `{AGENTBASE_URL}/proxy/llm/<org>/<model-slug>/v1`,

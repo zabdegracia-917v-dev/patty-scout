@@ -75,7 +75,7 @@ function RunReport({ run }: { run: DiscoveryRun }) {
         {run.provider && (
           <Text type="supporting" size="sm">
             {' '}
-            · {run.provider === 'serpapi' ? 'Google Events' : 'sample events'}
+            · {run.provider === 'sample' ? 'sample events' : 'Google Events'}
           </Text>
         )}
         <Text type="supporting" size="sm">
@@ -232,7 +232,7 @@ export function EventsTracker() {
         </div>
       </div>
 
-      {lastRun?.provider === 'serpapi' ? (
+      {lastRun?.provider && lastRun.provider !== 'sample' ? (
         <Banner
           status="info"
           title="Live search"
@@ -242,7 +242,7 @@ export function EventsTracker() {
         <Banner
           status="info"
           title="Preview"
-          description="Search results are sample events, not live Google, Eventbrite or LinkedIn results, until a SerpApi key is set up. Attending does not yet hand leads to outreach."
+          description="Search results are sample events, not live Google, Eventbrite or LinkedIn results, until a search key is set up. Attending does not yet hand leads to outreach."
         />
       )}
       {message && (

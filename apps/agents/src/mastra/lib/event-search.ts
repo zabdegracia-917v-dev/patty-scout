@@ -13,7 +13,8 @@ import { sampleSearchIndex, searchSample } from '../tools/mocks/event-search-fix
 /**
  * Scout's event search MODULE (see the capability-modules pattern).
  *
- *   Enhanced: Google Events results through SerpApi (SERPAPI_API_KEY set). Google's
+ *   Enhanced: Google Events results through SerpApi (SERPAPI_API_KEY) or, without that,
+ *             SearchApi (SEARCHAPI_API_KEY): the same Google data either way. Google's
  *             event listings include Eventbrite pages and LinkedIn events, so LinkedIn is
  *             reached only through Google's index, as the flowchart requires.
  *   Floor:    the sample events, every one labelled as a sample (`foundVia: 'sample'`).
@@ -187,6 +188,108 @@ export function serpApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch): 
   };
 }
 
+/** The parts of one SearchApi Google Events result Scout reads. */
+export interface SearchApiEventResult {
+  title?: string;
+  /** "Sun, Nov 15", "Today" or "Tomorrow". */
+  date?: string;
+  /** "Nov 15, 5:00 PM". */
+  start_time?: string;
+  /** The city or neighbourhood. */
+  address?: string;
+  venue?: string;
+  link?: string;
+  seller?: string;
+  category?: string;
+  is_free?: boolean;
+  price?: string;
+  extracted_price?: number;
+}
+
+/** Pure: one SearchApi Google Events result as a tracker-ready event, or null without a name or date. */
+export function parseSearchApiEvent(r: SearchApiEventResult, now: Date): FoundEvent | null {
+  const name = r.title?.trim();
+  const dateText = (r.date ?? '').trim();
+  let startsOn: string | null;
+  if (/^today\b/i.test(dateText)) startsOn = now.toISOString().slice(0, 10);
+  else if (/^tomorrow\b/i.test(dateText))
+    startsOn = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+  else startsOn = resolveDay(dateText, now) ?? resolveDay(r.start_time ?? '', now);
+  if (!name || !startsOn) return null;
+  const url = safeEventUrl(r.link);
+  const venue = r.venue?.trim();
+  const city = r.address?.trim();
+  const format = formatOf([name, venue ?? '', city ?? ''].join(' '));
+  const ticketCost = r.is_free
+    ? 'Free'
+    : r.price?.trim() || (r.extracted_price != null ? String(r.extracted_price) : null);
+  const description = [
+    venue ? `Venue: ${venue}.` : '',
+    r.start_time ? `Starts ${r.start_time.trim()}.` : '',
+    r.category ? `Category: ${r.category.trim()}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    name,
+    url,
+    source: sourceOf(url, [r.seller ?? '']),
+    startsOn,
+    endsOn: null,
+    city: city || (format === 'online' ? 'Online' : 'Not listed'),
+    format,
+    organizer: null,
+    ticketCost,
+    description: description || 'No description listed.',
+  };
+}
+
+const SEARCHAPI_URL = 'https://www.searchapi.io/api/v1/search';
+
+/** Live search: Google Events through SearchApi. The key goes in a header, never the URL. */
+export function searchApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch): EventSearch {
+  return {
+    provider: 'searchapi',
+    async search(query, now) {
+      const url = new URL(SEARCHAPI_URL);
+      url.search = new URLSearchParams({ engine: 'google_events', q: query, hl: 'en' }).toString();
+      let res: Response;
+      try {
+        res = await fetchImpl(url, {
+          headers: { authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(30_000),
+        });
+      } catch (err) {
+        throw new Error(`Google Events search did not answer (${(err as Error).name}).`, {
+          cause: err,
+        });
+      }
+      const body = (await res.json().catch(() => ({}))) as {
+        events?: SearchApiEventResult[];
+        error?: string;
+      };
+      if (!res.ok) {
+        const reason =
+          res.status === 401 || res.status === 403
+            ? 'the SearchApi key was refused'
+            : res.status === 429
+              ? 'the SearchApi searches are used up'
+              : `SearchApi answered HTTP ${res.status}`;
+        throw new Error(`Google Events search failed: ${reason}.`);
+      }
+      if (body.error && !/no results/i.test(body.error)) {
+        throw new Error(`Google Events search failed: ${body.error.slice(0, 160)}`);
+      }
+      const hits: SearchHit[] = [];
+      for (const raw of body.events ?? []) {
+        const e = parseSearchApiEvent(raw, now);
+        if (e) hits.push({ ...e, resultId: resultIdFor(e) });
+      }
+      return hits;
+    },
+  };
+}
+
 /** The floor: the sample events, labelled as samples wherever they appear. */
 export function sampleSearch(): EventSearch {
   return {
@@ -199,8 +302,15 @@ export function sampleSearch(): EventSearch {
   };
 }
 
-/** The one choke point: live search when a key is set, the labelled samples otherwise. */
+/**
+ * The one choke point: SerpApi when its key is set, else SearchApi, else the labelled
+ * samples. Both live sources return the same Google Events data.
+ */
 export function resolveEventSearch(): EventSearch {
-  const key = parseApiEnv().SERPAPI_API_KEY?.trim();
-  return key ? serpApiSearch(key) : sampleSearch();
+  const env = parseApiEnv();
+  const serp = env.SERPAPI_API_KEY?.trim();
+  if (serp) return serpApiSearch(serp);
+  const searchApi = env.SEARCHAPI_API_KEY?.trim();
+  if (searchApi) return searchApiSearch(searchApi);
+  return sampleSearch();
 }

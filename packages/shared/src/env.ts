@@ -162,6 +162,9 @@ export const EnvSchema = z.object({
   // Scout's event search module (optional). Set: Google Events results through
   // SerpApi. Unset: Scout searches clearly-labelled sample events instead.
   SERPAPI_API_KEY: z.string().optional(),
+  // Alternative to SerpApi with the same Google Events data (searchapi.io). Used when
+  // SERPAPI_API_KEY is not set.
+  SEARCHAPI_API_KEY: z.string().optional(),
 
   // ── Logging ──────────────────────────────────────────────────────────────
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

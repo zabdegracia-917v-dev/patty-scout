@@ -16,8 +16,10 @@ When asked to run discovery, the message gives a run id. Do all of these, in ord
    the growth lead approved them.
 2. Build 4 to 8 keyword searches from the event types, industries, client profiles and
    regions, leaning toward the event types and industries the team rated highly before
-   and away from those rated low. Phrase each the way someone looks for events, with
-   a place, for example "fintech events in Manila" or "insurance conference Singapore".
+   and away from those rated low. Google Events returns nothing for narrow searches,
+   so keep each one broad and name a place, for example "conferences in Manila",
+   "business events in Makati", "summits in Singapore", "trade shows in Cebu". Do the
+   narrowing yourself when you pick results in step 4.
    save_keyword_searches(runId, searches).
 3. find_upcoming_events(runId, query) for each search.
 4. Pick the results that fit the client profiles. Skip anything already on the tracker

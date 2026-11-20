@@ -14,7 +14,7 @@
 
 **Scout PoC (Backline flowchart 1: leads and events discovery).** The growth team fills in the input sheet (`/input-sheet`); **Run discovery** (`POST /api/runs`) creates a run and asks `scout` over A2A to build keyword searches, search, and append new events to the events tracker with a score, why, and a case for the spend. The home page is the tracker: rate relevance, tick who goes, Attend or Skip, with the last run's report and CSV export.
 
-- **Real event search is built** as an optional module (`apps/agents/src/mastra/lib/event-search.ts`): SerpApi Google Events when `SERPAPI_API_KEY` is set, labelled sample events otherwise. No key yet, so runs still use samples.
+- **Real event search is built** as an optional module (`apps/agents/src/mastra/lib/event-search.ts`): Google Events through SerpApi (`SERPAPI_API_KEY`) or SearchApi (`SEARCHAPI_API_KEY`), labelled sample events otherwise. No key yet, so runs still use samples. SerpApi sign-up is blocked for the person (phone verification), so SearchApi is the likely route.
 - **AgentBase credit is below zero** (HTTP 402): discovery stops part way. The 2026-11-20 run added 4 events before it hit this.
 - Shares Envoy's Postgres in its own `patty_scout_*` schemas (Hannibal also 402).
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
@@ -24,7 +24,7 @@
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Someone pastes a SerpApi key into `.env` (`SERPAPI_API_KEY`), then `pnpm poc agents`.
+1. Someone creates a SearchApi account and pastes the key into `.env` (`SEARCHAPI_API_KEY`), then `pnpm poc agents` and test one search.
 2. Once AgentBase credit is back: run discovery end to end, then **Review the last run** on `/playbook` and check the suggestions read well.
 3. `pnpm db:provision` for Scout's own database (also blocked by the credit).
 4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).

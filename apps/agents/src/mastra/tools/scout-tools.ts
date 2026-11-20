@@ -109,7 +109,7 @@ export const findEventsTool = createTool({
     } catch (err) {
       await recordFailure(db, id, {
         query,
-        source: search.provider === 'serpapi' ? 'Google Events' : 'sample events',
+        source: search.provider === 'sample' ? 'sample events' : 'Google Events',
         error: (err as Error).message,
       });
       return { results: [], reason: 'The search failed; it is logged in the run report.' };

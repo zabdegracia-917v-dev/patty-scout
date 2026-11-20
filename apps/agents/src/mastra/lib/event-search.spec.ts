@@ -9,9 +9,11 @@ import { parseApiEnv } from '@precast/shared';
 import {
   endDay,
   parseGoogleEvent,
+  parseSearchApiEvent,
   resolveDay,
   resolveEventSearch,
   sampleSearch,
+  searchApiSearch,
   serpApiSearch,
 } from './event-search';
 
@@ -125,6 +127,19 @@ describe('serpApiSearch', () => {
 });
 
 describe('resolveEventSearch (the one choke point)', () => {
+  it('prefers SerpApi, then SearchApi, then labelled samples', () => {
+    vi.mocked(parseApiEnv).mockReturnValue({
+      SERPAPI_API_KEY: 'a',
+      SEARCHAPI_API_KEY: 'b',
+    } as never);
+    expect(resolveEventSearch().provider).toBe('serpapi');
+    vi.mocked(parseApiEnv).mockReturnValue({
+      SERPAPI_API_KEY: '',
+      SEARCHAPI_API_KEY: 'b',
+    } as never);
+    expect(resolveEventSearch().provider).toBe('searchapi');
+  });
+
   it('searches live with a key, and falls back to labelled samples without one', () => {
     vi.mocked(parseApiEnv).mockReturnValue({ SERPAPI_API_KEY: KEY } as never);
     expect(resolveEventSearch().provider).toBe('serpapi');
@@ -139,5 +154,66 @@ describe('resolveEventSearch (the one choke point)', () => {
     expect(first).toBeDefined();
     expect(first).not.toHaveProperty('keywords');
     expect(first).not.toHaveProperty('eventType');
+  });
+});
+
+describe('parseSearchApiEvent', () => {
+  const raw = {
+    title: 'Manila Fintech Summit',
+    date: 'Thu, Dec 10',
+    start_time: 'Dec 10, 9:00 AM',
+    address: 'Taguig, Metro Manila',
+    venue: 'Shangri-La The Fort',
+    link: 'https://www.eventbrite.com/e/manila-fintech-summit-1',
+    seller: 'eventbrite.com',
+    category: 'Business',
+    price: '₱4,500',
+  };
+
+  it('reads the date, place, venue and price as SearchApi gives them', () => {
+    expect(parseSearchApiEvent(raw, now)).toEqual({
+      name: 'Manila Fintech Summit',
+      url: 'https://www.eventbrite.com/e/manila-fintech-summit-1',
+      source: 'eventbrite',
+      startsOn: '2026-12-10',
+      endsOn: null,
+      city: 'Taguig, Metro Manila',
+      format: 'in_person',
+      organizer: null,
+      ticketCost: '₱4,500',
+      description: 'Venue: Shangri-La The Fort. Starts Dec 10, 9:00 AM. Category: Business.',
+    });
+  });
+
+  it('understands Today and Tomorrow, and free events', () => {
+    expect(parseSearchApiEvent({ ...raw, date: 'Today' }, now)?.startsOn).toBe('2026-11-20');
+    expect(parseSearchApiEvent({ ...raw, date: 'Tomorrow' }, now)?.startsOn).toBe('2026-11-21');
+    expect(parseSearchApiEvent({ ...raw, is_free: true }, now)?.ticketCost).toBe('Free');
+  });
+
+  it('drops results with no name or date', () => {
+    expect(parseSearchApiEvent({ ...raw, title: '' }, now)).toBeNull();
+    expect(parseSearchApiEvent({ title: 'X', date: 'Soon' }, now)).toBeNull();
+  });
+});
+
+describe('searchApiSearch', () => {
+  it('sends the key in a header, never in the address', async () => {
+    const fetchImpl = reply(200, { events: [{ title: 'Expo', date: 'Dec 2', address: 'Pasay' }] });
+    const hits = await searchApiSearch(KEY, fetchImpl).search('conferences in Manila', now);
+    const [url, init] = fetchImpl.mock.calls[0]! as [URL, RequestInit];
+    expect(String(url)).not.toContain(KEY);
+    expect(new URL(String(url)).searchParams.get('engine')).toBe('google_events');
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${KEY}`);
+    expect(hits).toHaveLength(1);
+  });
+
+  it('returns nothing for an empty answer, and explains a refused key without showing it', async () => {
+    await expect(searchApiSearch(KEY, reply(200, {})).search('x', now)).resolves.toEqual([]);
+    const err = await searchApiSearch(KEY, reply(401, {}))
+      .search('x', now)
+      .catch((e: Error) => e);
+    expect((err as Error).message).toContain('SearchApi key was refused');
+    expect((err as Error).message).not.toContain(KEY);
   });
 });

@@ -75,7 +75,7 @@ You MUST update PROGRESS.md when you:
 - [x] Scout agent `scout` + 5 tools (mock search, real Postgres tracker)
 - [x] Input sheet page, events tracker (rate, who goes, attend/skip), run report, CSV export
 - [~] Review gate: waiting on the person's feedback
-- [~] Real event search: built (SerpApi Google Events, optional module, sample fallback); waiting on a SerpApi key (B-5) and AgentBase credit (B-1) for a live run
+- [~] Real event search: built (Google Events via SerpApi or SearchApi, optional module, sample fallback); waiting on a search key (B-5) and AgentBase credit (B-1) for a live run
 - [ ] Hand-off of picked events to outreach (flowchart 2)
 - [x] Learning loop (built; live review waits on AgentBase credit, B-1): Scout reviews a run, growth lead approves or asks for a revision, versioned playbook with restore
 - [ ] Remove placeholder `example-agent` / `summary-agent` from the crew
@@ -90,18 +90,19 @@ You MUST update PROGRESS.md when you:
 | D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)                                                                      |
 | D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced                                                             |
 | D-004 | Real event search through SerpApi Google Events, as an optional module with labelled samples as the floor           | 2026-11-20 | Eventbrite search API retired 2019; Google Custom Search closed to new customers, ends 2027-01-01; no search on AgentBase |
+| D-005 | Add SearchApi as a second Google Events source (SerpApi first if both keys exist)                                   | 2026-11-20 | SerpApi phone verification not working for the person; SearchApi has the same data, no card                               |
 
 ---
 
 ## 5. Known Blockers
 
-| ID  | Blocker                                                                                                                       | Impact                                           | Workaround                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                               | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
-| B-2 | Event search runs on samples until `SERPAPI_API_KEY` is set (sample events are labelled everywhere)                           | No real events yet                               | B-5                                                             |
-| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                 | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
-| B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout | Review wording unproven                          | Run "Review the last run" once credit is back                   |
-| B-5 | No SerpApi key yet: someone on the team creates a SerpApi account and pastes the key into `.env` (`SERPAPI_API_KEY`)          | Live search unproven against real results        | Free plan is enough to start                                    |
+| ID  | Blocker                                                                                                                                                                                                  | Impact                                           | Workaround                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                                                                                                          | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
+| B-2 | Event search runs on samples until `SERPAPI_API_KEY` is set (sample events are labelled everywhere)                                                                                                      | No real events yet                               | B-5                                                             |
+| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                                                                                            | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
+| B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout                                                                            | Review wording unproven                          | Run "Review the last run" once credit is back                   |
+| B-5 | No search key yet. SerpApi sign-up is blocked (its phone verification is not working); SearchApi needs no card. Someone creates a SearchApi account and pastes the key into `.env` (`SEARCHAPI_API_KEY`) | Live search unproven against real results        | SearchApi free 100 searches                                     |
 
 ---
 
@@ -127,6 +128,7 @@ You MUST update PROGRESS.md when you:
 
 ## 8. Session Log
 
+<auto-journal: 2026-11-20 06:29:59 — file edit>
 <auto-journal: 2026-11-20 06:21:18 — file edit>
 
 <auto-journal: 2026-11-20 06:17:45 — file edit>
@@ -140,6 +142,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-11-20 · Claude Code · SearchApi as a second event search source ·** The person could not sign up for SerpApi (its phone verification was not working). Added SearchApi (searchapi.io Google Events; 100 free searches, no credit card): `searchApiSearch` (key in an `Authorization` header, never the URL), `parseSearchApiEvent` (date text incl. Today/Tomorrow, city, venue, start time, price/free; no end date). `resolveEventSearch()`: SerpApi key → SearchApi key → labelled samples. Provider `searchapi` added; UI says "Google Events" for either live source. SearchApi's docs say Google Events now returns nothing for narrow searches, so Scout's instructions ask for broad searches with a place ("conferences in Manila") and do the narrowing when picking. Env: optional `SEARCHAPI_API_KEY` (schema, `.env.example`, empty line in `.env`). **Verified:** verify:poc ✓, lint ✓, unit 616 ✓ (+6 SearchApi), E2E 26/26 ✓. **Not verified:** a live SearchApi search (no key yet, B-5).
 
 - **2026-11-20 · Claude Code · Scout real event search (module) ·** Research: Eventbrite's public search API was retired in 2019; Google's Custom Search JSON API is closed to new customers and ends 2027-01-01; the AgentBase registry has no web search (only YouTube/TikTok/Reddit/Trello search tools). Chosen: SerpApi Google Events (structured title, date, address, link, venue, ticket links; Eventbrite and LinkedIn events appear through Google). Built `apps/agents/src/mastra/lib/event-search.ts`: `resolveEventSearch()` is the one choke point (key set → `serpapi`, else labelled `sample`); `parseGoogleEvent` (year inference for "Dec 7", end day never from a time range, source from link/ticket sources, online/hybrid detection, unsafe links dropped); errors name the cause (refused key, searches used up) and never contain the key. Each run caches its results (`run.results`, `run.provider`); `add_events_to_tracker` takes result ids from this run only, plus Scout's eventType/industries classification; events record `found_via` (existing rows = sample). UI: "Sample" badges, banner and run report say which search ran; CSV has a Sample column. Env: optional `SERPAPI_API_KEY` (schema, `.env.example`, empty line in `.env`). TECH_STACK updated. **Verified:** verify:poc ✓, lint ✓, unit 610 ✓ (new `event-search.spec.ts` 12), E2E 26/26 ✓; sample labels checked in the browser. **Not verified:** a live SerpApi search (no key yet, B-5) and a full run (AgentBase credit, B-1).
 

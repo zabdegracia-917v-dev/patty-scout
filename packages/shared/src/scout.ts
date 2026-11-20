@@ -59,8 +59,8 @@ export interface EventDetails {
   description: string;
 }
 
-/** Where a search result came from: live Google Events (via SerpApi), or the sample set. */
-export const EVENT_SEARCH_PROVIDERS = ['serpapi', 'sample'] as const;
+/** Where a search result came from: live Google Events (via SerpApi or SearchApi), or the sample set. */
+export const EVENT_SEARCH_PROVIDERS = ['serpapi', 'searchapi', 'sample'] as const;
 export type EventSearchProvider = (typeof EVENT_SEARCH_PROVIDERS)[number];
 
 /** A search result as the source gave it; Scout adds the event type and industries. */
