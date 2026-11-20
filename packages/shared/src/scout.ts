@@ -59,9 +59,18 @@ export interface EventDetails {
   description: string;
 }
 
+/** Where a search result came from: live Google Events (via SerpApi), or the sample set. */
+export const EVENT_SEARCH_PROVIDERS = ['serpapi', 'sample'] as const;
+export type EventSearchProvider = (typeof EVENT_SEARCH_PROVIDERS)[number];
+
+/** A search result as the source gave it; Scout adds the event type and industries. */
+export type FoundEvent = Omit<EventDetails, 'eventType' | 'industries'>;
+
 /** One row of the events tracker. */
 export interface TrackedEvent extends EventDetails {
   id: string;
+  /** Sample events are always labelled as such. */
+  foundVia: EventSearchProvider;
   /** Scout's view: 0–100 fit with the input sheet, why, and whether it is worth the spend. */
   score: number;
   why: string;
@@ -90,6 +99,8 @@ export interface RunFailure {
 export interface DiscoveryRun {
   id: string;
   status: 'running' | 'done' | 'failed';
+  /** Which event search the run used; null until its first search. */
+  provider: EventSearchProvider | null;
   startedBy: string;
   startedAt: string;
   finishedAt: string | null;
@@ -244,6 +255,7 @@ const CSV_COLUMNS: { header: string; value: (e: TrackedEvent) => string }[] = [
   { header: 'Ticket', value: (e) => e.ticketCost ?? '' },
   { header: 'Link', value: (e) => e.url ?? '' },
   { header: 'Found on', value: (e) => e.source },
+  { header: 'Sample?', value: (e) => (e.foundVia === 'sample' ? 'Sample, not a real event' : '') },
   { header: 'Scout score', value: (e) => String(e.score) },
   { header: 'Why', value: (e) => e.why },
   { header: 'Worth the spend?', value: (e) => e.spendCase },
@@ -311,6 +323,13 @@ export async function ensureScoutTables(db: Queryable): Promise<void> {
     decided_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now()
   )`);
+  // Events added before live search existed were all samples, hence the default.
+  await db.query(
+    `ALTER TABLE ${E} ADD COLUMN IF NOT EXISTS found_via text NOT NULL DEFAULT 'sample'`,
+  );
+  await db.query(`ALTER TABLE ${R}
+    ADD COLUMN IF NOT EXISTS provider text,
+    ADD COLUMN IF NOT EXISTS results jsonb NOT NULL DEFAULT '{}'::jsonb`);
   await ensurePlaybookTables(db);
 }
 
@@ -357,12 +376,14 @@ interface RunRow {
   duplicates: number;
   failures: RunFailure[];
   summary: string | null;
+  provider?: EventSearchProvider | null;
 }
 
 function toRun(r: RunRow): DiscoveryRun {
   return {
     id: r.id,
     status: r.status,
+    provider: r.provider ?? null,
     startedBy: r.started_by,
     startedAt: new Date(r.started_at).toISOString(),
     finishedAt: r.finished_at ? new Date(r.finished_at).toISOString() : null,
@@ -413,6 +434,34 @@ export async function saveSearches(
     [runId, JSON.stringify(searches)],
   );
   return rows.length > 0;
+}
+
+/**
+ * Keep this run's search results, keyed by result id, so Scout can add only events a
+ * search actually returned, with the details exactly as the source gave them.
+ */
+export async function cacheResults(
+  db: Queryable,
+  runId: string,
+  provider: EventSearchProvider,
+  results: Record<string, FoundEvent>,
+): Promise<void> {
+  await db.query(`UPDATE ${R} SET provider = $2, results = results || $3::jsonb WHERE id = $1`, [
+    runId,
+    provider,
+    JSON.stringify(results),
+  ]);
+}
+
+export async function getRunResults(
+  db: Queryable,
+  runId: string,
+): Promise<{ provider: EventSearchProvider | null; results: Record<string, FoundEvent> }> {
+  const { rows } = await db.query<{
+    provider: EventSearchProvider | null;
+    results: Record<string, FoundEvent>;
+  }>(`SELECT provider, results FROM ${R} WHERE id = $1`, [runId]);
+  return { provider: rows[0]?.provider ?? null, results: rows[0]?.results ?? {} };
 }
 
 /** Remember which search results this run saw, so "found" counts each event once. */
@@ -468,6 +517,7 @@ interface EventRow {
   attendees: TeamMember[];
   decided_by: string | null;
   created_at: Date;
+  found_via?: EventSearchProvider;
 }
 
 /** A `date` column arrives as a local-midnight Date; keep just the calendar day. */
@@ -480,6 +530,7 @@ function day(d: Date | string): string {
 function toEvent(r: EventRow): TrackedEvent {
   return {
     id: r.id,
+    foundVia: r.found_via ?? 'sample',
     name: r.name,
     url: r.url,
     source: r.source,
@@ -510,7 +561,13 @@ function toEvent(r: EventRow): TrackedEvent {
  */
 export async function appendEvent(
   db: Queryable,
-  e: EventDetails & { score: number; why: string; spendCase: string; runId: string },
+  e: EventDetails & {
+    score: number;
+    why: string;
+    spendCase: string;
+    runId: string;
+    foundVia: EventSearchProvider;
+  },
 ): Promise<'added' | 'duplicate'> {
   const { rows: existing } = await db.query<{ name: string; starts_on: Date | string }>(
     `SELECT name, starts_on FROM ${E} WHERE starts_on = $1`,
@@ -521,8 +578,8 @@ export async function appendEvent(
     ? { rows: [] }
     : await db.query(
         `INSERT INTO ${E} (event_key, name, url, source, event_type, industries, starts_on, ends_on, city,
-           format, organizer, ticket_cost, description, score, why, spend_case, run_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+           format, organizer, ticket_cost, description, score, why, spend_case, run_id, found_via)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
          ON CONFLICT (event_key) DO NOTHING RETURNING id`,
         [
           eventKey(e),
@@ -542,6 +599,7 @@ export async function appendEvent(
           e.why,
           e.spendCase,
           e.runId,
+          e.foundVia,
         ],
       );
   const outcome = rows.length ? 'added' : 'duplicate';

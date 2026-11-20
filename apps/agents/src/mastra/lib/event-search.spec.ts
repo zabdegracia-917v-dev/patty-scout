@@ -1,0 +1,143 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@precast/shared', async (orig) => {
+  const real = await orig<typeof import('@precast/shared')>();
+  return { ...real, parseApiEnv: vi.fn() };
+});
+
+import { parseApiEnv } from '@precast/shared';
+import {
+  endDay,
+  parseGoogleEvent,
+  resolveDay,
+  resolveEventSearch,
+  sampleSearch,
+  serpApiSearch,
+} from './event-search';
+
+const now = new Date('2026-11-20T08:00:00Z');
+
+describe('reading Google’s dates', () => {
+  it('uses this year, or next year once the date is over a month past', () => {
+    expect(resolveDay('Dec 7', now)).toBe('2026-12-07');
+    expect(resolveDay('Oct 25', now)).toBe('2026-10-25');
+    expect(resolveDay('Feb 3', now)).toBe('2027-02-03');
+    expect(resolveDay('Sat, Jan 17', now)).toBe('2027-01-17');
+  });
+  it('takes the year from the text when it is there', () =>
+    expect(resolveDay('Mar 4', now, 2028)).toBe('2028-03-04'));
+  it('rejects text with no date', () => expect(resolveDay('Tomorrow', now)).toBeNull());
+
+  it('reads an end day, never a time range', () => {
+    expect(endDay('Thu, Dec 10 – Fri, Dec 11', '2026-12-10', now)).toBe('2026-12-11');
+    expect(endDay('Dec 7 – 9', '2026-12-07', now)).toBe('2026-12-09');
+    expect(endDay('Sat, Dec 7, 7 – 10 PM', '2026-12-07', now)).toBeNull();
+    expect(endDay('Wed, Dec 30 – Fri, Jan 1, 2027', '2026-12-30', now)).toBe('2027-01-01');
+  });
+});
+
+describe('parseGoogleEvent', () => {
+  const raw = {
+    title: 'Philippine Fintech Festival',
+    date: { start_date: 'Dec 10', when: 'Thu, Dec 10 – Fri, Dec 11' },
+    address: ['SMX Convention Center, Seashell Ln', 'Pasay, Metro Manila'],
+    link: 'https://www.eventbrite.com/e/ph-fintech-festival-123',
+    description: 'Two days on payments and digital banking.',
+    ticket_info: [{ source: 'Eventbrite', link: 'https://www.eventbrite.com/e/123' }],
+    venue: { name: 'SMX Convention Center' },
+  };
+
+  it('copies the details the result gives, and nothing else', () => {
+    expect(parseGoogleEvent(raw, now)).toEqual({
+      name: 'Philippine Fintech Festival',
+      url: 'https://www.eventbrite.com/e/ph-fintech-festival-123',
+      source: 'eventbrite',
+      startsOn: '2026-12-10',
+      endsOn: '2026-12-11',
+      city: 'Pasay, Metro Manila',
+      format: 'in_person',
+      organizer: null,
+      ticketCost: null,
+      description:
+        'Venue: SMX Convention Center. SMX Convention Center, Seashell Ln, Pasay, Metro Manila Two days on payments and digital banking.',
+    });
+  });
+
+  it('spots LinkedIn events and online events', () => {
+    const e = parseGoogleEvent(
+      {
+        title: 'Open Finance Webinar',
+        date: { start_date: 'Dec 3' },
+        link: 'https://www.linkedin.com/events/123',
+        address: [],
+      },
+      now,
+    );
+    expect(e).toMatchObject({ source: 'linkedin', format: 'online', city: 'Online' });
+  });
+
+  it('drops unsafe links and results with no name or date', () => {
+    expect(
+      parseGoogleEvent({ ...raw, link: 'javascript:alert(1)', ticket_info: [] }, now)?.url,
+    ).toBeNull();
+    expect(parseGoogleEvent({ ...raw, title: ' ' }, now)).toBeNull();
+    expect(parseGoogleEvent({ ...raw, date: {} }, now)).toBeNull();
+  });
+});
+
+const KEY = 'secret-key-123';
+const reply = (status: number, body: unknown) =>
+  vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+describe('serpApiSearch', () => {
+  it('asks Google Events and returns parsed events with stable result ids', async () => {
+    const fetchImpl = reply(200, {
+      events_results: [
+        { title: 'Fintech Meetup', date: { start_date: 'Dec 2' }, address: ['Makati'] },
+        { title: 'No date' },
+      ],
+    });
+    const hits = await serpApiSearch(KEY, fetchImpl).search('fintech events in Manila', now);
+    const url = new URL(String(fetchImpl.mock.calls[0]![0]));
+    expect(url.searchParams.get('engine')).toBe('google_events');
+    expect(url.searchParams.get('q')).toBe('fintech events in Manila');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.resultId).toMatch(/^g-[0-9a-f]{10}$/);
+  });
+
+  it('treats "no results" as an empty answer, not a failure', async () => {
+    const fetchImpl = reply(200, { error: "Google hasn't returned any results for this query." });
+    await expect(serpApiSearch(KEY, fetchImpl).search('x events', now)).resolves.toEqual([]);
+  });
+
+  it('explains a refused key or used-up searches without ever showing the key', async () => {
+    for (const [status, text] of [
+      [401, 'key was refused'],
+      [429, 'used up'],
+    ] as const) {
+      const err = await serpApiSearch(KEY, reply(status, {}))
+        .search('x events', now)
+        .catch((e: Error) => e);
+      expect((err as Error).message).toContain(text);
+      expect((err as Error).message).not.toContain(KEY);
+    }
+  });
+});
+
+describe('resolveEventSearch (the one choke point)', () => {
+  it('searches live with a key, and falls back to labelled samples without one', () => {
+    vi.mocked(parseApiEnv).mockReturnValue({ SERPAPI_API_KEY: KEY } as never);
+    expect(resolveEventSearch().provider).toBe('serpapi');
+    vi.mocked(parseApiEnv).mockReturnValue({ SERPAPI_API_KEY: '  ' } as never);
+    expect(resolveEventSearch().provider).toBe('sample');
+    vi.mocked(parseApiEnv).mockReturnValue({} as never);
+    expect(resolveEventSearch().provider).toBe('sample');
+  });
+
+  it('sample results carry no search keywords or classification', async () => {
+    const [first] = await sampleSearch().search('fintech meetup', now);
+    expect(first).toBeDefined();
+    expect(first).not.toHaveProperty('keywords');
+    expect(first).not.toHaveProperty('eventType');
+  });
+});

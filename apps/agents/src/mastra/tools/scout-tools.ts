@@ -13,19 +13,15 @@ import {
   recordFailure,
   recordSeen,
   saveSearches,
+  cacheResults,
+  getRunResults,
   currentPlaybook,
   getProposal,
   noOpChanges,
   saveProposalDraft,
-  type EventDetails,
 } from '@precast/shared';
 import { scoutDb } from '../lib/scout-db';
-import {
-  MOCK,
-  sampleSearchIndex,
-  searchSample,
-  type SearchResult,
-} from './mocks/event-search-fixtures';
+import { resolveEventSearch } from '../lib/event-search';
 
 /**
  * Scout's tools (Backline flowchart 1). Scout only appends to the events tracker; the
@@ -82,26 +78,40 @@ export const saveSearchesTool = createTool({
 export const findEventsTool = createTool({
   id: 'find_upcoming_events',
   description:
-    'Search for upcoming events with one keyword search (A2): Google Search, Eventbrite, and LinkedIn events through Google. ' +
-    'Returns each result with a resultId, its details, and alreadyOnTracker. Events in the past or too far ahead are left out.',
+    'Search for upcoming events with one keyword search (A2): Google Events, which includes Eventbrite and LinkedIn ' +
+    'events found through Google (LinkedIn is never scraped). Works best phrased like "fintech events in Manila". ' +
+    'Returns each result with a resultId, its details, and alreadyOnTracker. Events in the past or too far ahead are ' +
+    'left out. `provider` says whether these are live results or samples.',
   inputSchema: z.object({ runId, query: z.string().min(3).max(200) }),
   execute: async ({ runId: id, query }) => {
     const db = await scoutDb();
     if (!(await openRun(id))) return { results: [], reason: 'This run is over.' };
+    const search = resolveEventSearch();
     try {
       const sheet = (await getInputSheet(db)) ?? SAMPLE_INPUT_SHEET;
       const now = new Date();
-      const hits = searchSample(sampleSearchIndex(), query).filter((r) =>
+      const hits = (await search.search(query, now)).filter((r) =>
         isUpcoming(r.startsOn, sheet.monthsAhead, now),
+      );
+      await cacheResults(
+        db,
+        id,
+        search.provider,
+        Object.fromEntries(hits.map(({ resultId, ...e }) => [resultId, e])),
       );
       await recordSeen(db, id, hits.map(eventKey));
       const tracked = await alreadyTracked(db, hits);
       return {
-        _mock: MOCK,
-        results: hits.map(({ keywords: _k, ...r }, i) => ({ ...r, alreadyOnTracker: tracked[i] })),
+        provider: search.provider,
+        ...(search.provider === 'sample' ? { _mock: true } : {}),
+        results: hits.map((r, i) => ({ ...r, alreadyOnTracker: tracked[i] })),
       };
     } catch (err) {
-      await recordFailure(db, id, { query, source: 'search', error: (err as Error).message });
+      await recordFailure(db, id, {
+        query,
+        source: search.provider === 'serpapi' ? 'Google Events' : 'sample events',
+        error: (err as Error).message,
+      });
       return { results: [], reason: 'The search failed; it is logged in the run report.' };
     }
   },
@@ -110,16 +120,20 @@ export const findEventsTool = createTool({
 export const addEventsTool = createTool({
   id: 'add_events_to_tracker',
   description:
-    'Append events that fit the input sheet to the events tracker (A3). Pass resultIds from find_upcoming_events with your ' +
-    'score (0–100 fit), why (one or two sentences tied to the client profiles), and spendCase (is it worth the cost: who ' +
-    'from the client profiles will be there, the cost, and what the team could get out of it). Event details are copied ' +
-    'from the search results, never from you. Append only: duplicates are skipped.',
+    'Append events that fit the input sheet to the events tracker (A3). Pass resultIds from find_upcoming_events in ' +
+    'this run, with: eventType (Conference, Summit, Meetup, Webinar, Trade show, Roundtable, Workshop, or similar), ' +
+    'industries (from the input sheet that the event covers), score (0–100 fit), why (one or two sentences tied to ' +
+    'the client profiles), and spendCase (is it worth the cost: who from the client profiles will be there, the cost ' +
+    'if listed, and what the team could get out of it). Names, dates, places and links are copied from the search ' +
+    'results, never from you. Append only: duplicates are skipped.',
   inputSchema: z.object({
     runId,
     events: z
       .array(
         z.object({
           resultId: z.string(),
+          eventType: z.string().min(2).max(40),
+          industries: z.array(z.string().min(2).max(60)).min(1).max(6),
           score: z.number().min(0).max(100),
           why: z.string().min(5).max(600),
           spendCase: z.string().min(5).max(800),
@@ -131,30 +145,30 @@ export const addEventsTool = createTool({
   execute: async ({ runId: id, events }) => {
     const db = await scoutDb();
     if (!(await openRun(id))) return { added: 0, reason: 'This run is over.' };
-    const index = new Map(sampleSearchIndex().map((r) => [r.resultId, r]));
+    const { provider, results } = await getRunResults(db, id);
     let added = 0;
     let duplicates = 0;
     const unknown: string[] = [];
     for (const pick of events) {
-      const found = index.get(pick.resultId);
+      const found = results[pick.resultId];
       if (!found) {
         unknown.push(pick.resultId);
         continue;
       }
-      const details: Partial<SearchResult> = { ...found };
-      delete details.resultId;
-      delete details.keywords;
       const outcome = await appendEvent(db, {
-        ...(details as EventDetails),
+        ...found,
+        eventType: pick.eventType.trim(),
+        industries: pick.industries.map((i) => i.trim()),
         score: pick.score,
         why: pick.why,
         spendCase: pick.spendCase,
         runId: id,
+        foundVia: provider ?? 'sample',
       });
       if (outcome === 'added') added += 1;
       else duplicates += 1;
     }
-    return { _mock: MOCK, added, duplicatesSkipped: duplicates, unknownResultIds: unknown };
+    return { provider, added, duplicatesSkipped: duplicates, unknownResultIds: unknown };
   },
 });
 

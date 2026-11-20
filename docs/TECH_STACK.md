@@ -76,6 +76,15 @@ lives in `src/mastra/` (`index.ts` instance, `agents/`, `tools/`). ESM, no decor
 | esbuild (dev)                                           | ^0.28          | Builds `telemetry.mjs`, the `--import` preload the image and `pnpm poc` start first, next to the Mastra bundle                                                                       |
 | zod                                                     | ^3             | Tool input/output schemas + env validation                                                                                                                                           |
 
+> **Event search (Scout, optional module).** `apps/agents/src/mastra/lib/event-search.ts`
+> calls **SerpApi's Google Events engine** (`GET https://serpapi.com/search.json?engine=google_events`,
+> plain `fetch`, no SDK) when `SERPAPI_API_KEY` is set. Google's event listings include
+> Eventbrite and LinkedIn events, so LinkedIn is only reached through Google's index.
+> Without the key, Scout searches labelled sample events. Chosen 2026-11-20 because
+> Eventbrite retired public event search in 2019, Google's Custom Search JSON API is closed
+> to new customers and ends 2027-01-01, and the AgentBase registry has no web search.
+> SerpApi free plan: 250 searches a month (a run uses about 6). Key is per-team (BYOK).
+
 > The model always comes from the organisation's **AgentBase LLM gateway**
 > (`@ai-sdk/openai-compatible` against `{AGENTBASE_URL}/proxy/llm/<org>/<model-slug>/v1`,
 > the route derived from `AGENTBASE_LLM_MODEL` and the Application's

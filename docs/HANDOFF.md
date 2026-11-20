@@ -14,7 +14,7 @@
 
 **Scout PoC (Backline flowchart 1: leads and events discovery).** The growth team fills in the input sheet (`/input-sheet`); **Run discovery** (`POST /api/runs`) creates a run and asks `scout` over A2A to build keyword searches, search, and append new events to the events tracker with a score, why, and a case for the spend. The home page is the tracker: rate relevance, tick who goes, Attend or Skip, with the last run's report and CSV export.
 
-- Search is **MOCK** (`apps/agents/src/mastra/tools/mocks/event-search-fixtures.ts`).
+- **Real event search is built** as an optional module (`apps/agents/src/mastra/lib/event-search.ts`): SerpApi Google Events when `SERPAPI_API_KEY` is set, labelled sample events otherwise. No key yet, so runs still use samples.
 - **AgentBase credit is below zero** (HTTP 402): discovery stops part way. The 2026-11-20 run added 4 events before it hit this.
 - Shares Envoy's Postgres in its own `patty_scout_*` schemas (Hannibal also 402).
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
@@ -24,9 +24,10 @@
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Once AgentBase credit is back: run discovery end to end, then **Review the last run** on `/playbook` and check the suggestions read well.
-2. `pnpm db:provision` for Scout's own database (also blocked by the credit).
-3. Then: real event search, and the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
+1. Someone pastes a SerpApi key into `.env` (`SERPAPI_API_KEY`), then `pnpm poc agents`.
+2. Once AgentBase credit is back: run discovery end to end, then **Review the last run** on `/playbook` and check the suggestions read well.
+3. `pnpm db:provision` for Scout's own database (also blocked by the credit).
+4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
 
 ## 3. Resume prompt (paste into the next agent)
 
@@ -108,7 +109,8 @@ apps/web/app/EventsTracker.tsx ← / : events tracker (rate, who goes, attend/sk
 apps/web/app/InputSheet.tsx  ← /input-sheet: what Scout looks for
 apps/web/app/api/{events,input-sheet,runs,team}/ ← Scout routes (all 401 when signed out)
 apps/agents/src/mastra/agents/scout.ts ← Scout (discovery run)
-apps/agents/src/mastra/tools/scout-tools.ts ← Scout's tools (mock search in tools/mocks/event-search-fixtures.ts)
+apps/agents/src/mastra/tools/scout-tools.ts ← Scout's tools
+apps/agents/src/mastra/lib/event-search.ts ← event search module: SerpApi Google Events, or labelled samples (tools/mocks/event-search-fixtures.ts)
 apps/web/app/Playbook.tsx    ← /playbook: Scout's review, approve / reject / revise, history + restore
 packages/shared/src/scout.ts ← input sheet, runs, events tracker, playbook (SQL + pure rules)
 packages/shared/src/         ← env parser (zod, ESM) + Postgres-only DATABASE_URL validation + shared types

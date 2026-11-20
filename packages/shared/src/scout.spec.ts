@@ -15,6 +15,7 @@ import {
 
 const ev = (over: Partial<TrackedEvent>): TrackedEvent => ({
   id: '1',
+  foundVia: 'sample',
   name: 'Digital Banking Summit',
   url: 'https://events.example/dbs',
   source: 'google',

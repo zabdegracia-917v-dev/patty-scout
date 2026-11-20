@@ -159,6 +159,9 @@ export const EnvSchema = z.object({
   // Mastra-native). All Mastra agents require this token.
   // Off when unset — no auth is applied.
   AGENT_API_TOKEN: z.string().optional(),
+  // Scout's event search module (optional). Set: Google Events results through
+  // SerpApi. Unset: Scout searches clearly-labelled sample events instead.
+  SERPAPI_API_KEY: z.string().optional(),
 
   // ── Logging ──────────────────────────────────────────────────────────────
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

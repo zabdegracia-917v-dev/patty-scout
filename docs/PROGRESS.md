@@ -75,7 +75,7 @@ You MUST update PROGRESS.md when you:
 - [x] Scout agent `scout` + 5 tools (mock search, real Postgres tracker)
 - [x] Input sheet page, events tracker (rate, who goes, attend/skip), run report, CSV export
 - [~] Review gate: waiting on the person's feedback
-- [ ] Real event search (Google / Eventbrite / LinkedIn via Google)
+- [~] Real event search: built (SerpApi Google Events, optional module, sample fallback); waiting on a SerpApi key (B-5) and AgentBase credit (B-1) for a live run
 - [ ] Hand-off of picked events to outreach (flowchart 2)
 - [x] Learning loop (built; live review waits on AgentBase credit, B-1): Scout reviews a run, growth lead approves or asks for a revision, versioned playbook with restore
 - [ ] Remove placeholder `example-agent` / `summary-agent` from the crew
@@ -84,11 +84,12 @@ You MUST update PROGRESS.md when you:
 
 ## 4. Open Decisions
 
-| ID    | Decision                                                                                                            | Date       | Rationale                                                     |
-| ----- | ------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------- |
-| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                          | 2026-11-20 | Someone else now works on Envoy                               |
-| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)          |
-| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced |
+| ID    | Decision                                                                                                            | Date       | Rationale                                                                                                                 |
+| ----- | ------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                          | 2026-11-20 | Someone else now works on Envoy                                                                                           |
+| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)                                                                      |
+| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced                                                             |
+| D-004 | Real event search through SerpApi Google Events, as an optional module with labelled samples as the floor           | 2026-11-20 | Eventbrite search API retired 2019; Google Custom Search closed to new customers, ends 2027-01-01; no search on AgentBase |
 
 ---
 
@@ -97,9 +98,10 @@ You MUST update PROGRESS.md when you:
 | ID  | Blocker                                                                                                                       | Impact                                           | Workaround                                                      |
 | --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
 | B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                               | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
-| B-2 | MOCK: event search (`apps/agents/src/mastra/tools/mocks/event-search-fixtures.ts`)                                            | Events are samples                               | Search MCP/API via AgentBase                                    |
+| B-2 | Event search runs on samples until `SERPAPI_API_KEY` is set (sample events are labelled everywhere)                           | No real events yet                               | B-5                                                             |
 | B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                 | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
 | B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout | Review wording unproven                          | Run "Review the last run" once credit is back                   |
+| B-5 | No SerpApi key yet: someone on the team creates a SerpApi account and pastes the key into `.env` (`SERPAPI_API_KEY`)          | Live search unproven against real results        | Free plan is enough to start                                    |
 
 ---
 
@@ -125,6 +127,9 @@ You MUST update PROGRESS.md when you:
 
 ## 8. Session Log
 
+<auto-journal: 2026-11-20 06:21:18 — file edit>
+
+<auto-journal: 2026-11-20 06:17:45 — file edit>
 <auto-journal: 2026-11-20 06:04:55 — file edit>
 <auto-journal: 2026-11-20 03:03:23 — file edit>
 
@@ -135,6 +140,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-11-20 · Claude Code · Scout real event search (module) ·** Research: Eventbrite's public search API was retired in 2019; Google's Custom Search JSON API is closed to new customers and ends 2027-01-01; the AgentBase registry has no web search (only YouTube/TikTok/Reddit/Trello search tools). Chosen: SerpApi Google Events (structured title, date, address, link, venue, ticket links; Eventbrite and LinkedIn events appear through Google). Built `apps/agents/src/mastra/lib/event-search.ts`: `resolveEventSearch()` is the one choke point (key set → `serpapi`, else labelled `sample`); `parseGoogleEvent` (year inference for "Dec 7", end day never from a time range, source from link/ticket sources, online/hybrid detection, unsafe links dropped); errors name the cause (refused key, searches used up) and never contain the key. Each run caches its results (`run.results`, `run.provider`); `add_events_to_tracker` takes result ids from this run only, plus Scout's eventType/industries classification; events record `found_via` (existing rows = sample). UI: "Sample" badges, banner and run report say which search ran; CSV has a Sample column. Env: optional `SERPAPI_API_KEY` (schema, `.env.example`, empty line in `.env`). TECH_STACK updated. **Verified:** verify:poc ✓, lint ✓, unit 610 ✓ (new `event-search.spec.ts` 12), E2E 26/26 ✓; sample labels checked in the browser. **Not verified:** a live SerpApi search (no key yet, B-5) and a full run (AgentBase credit, B-1).
 
 - **2026-11-20 · Claude Code · Scout learning loop + owed browser tests ·** After the person's go-ahead on the PoC. Playbook (`playbook` versions, never edited, and `playbook_proposal` in `patty_scout_app`): **Review the last run** (`POST /api/playbook/review`) opens a proposal and asks Scout over A2A with its id only; Scout's `get_run_for_review` compares its scores with the team's ratings and picks, and `save_playbook_proposal` stores a review + add/remove rule changes (refuses changes that do nothing). The growth lead approves (new version, refused if the playbook moved on since the review), rejects, or gives feedback for Scout to revise. Any version, including the empty start, can be restored as a new version. Discovery runs now read `get_playbook` and follow its rules. New `/playbook` page and nav. Agent failures now show a plain message instead of "JSON-RPC -32603". **Verified:** verify:poc ✓, lint ✓, unit 598 ✓ (new `playbook-routes.spec.ts` 7, `applyRuleChanges`/`noOpChanges`), E2E 26/26 ✓ (new `e2e/scout.spec.ts`: tracker, input sheet, playbook). Live: approve → v1 and restore → v2 worked in the browser with a script standing in for Scout (test rows deleted after); "Review the last run" failed cleanly on the AgentBase 402 with no review left stuck. **Not verified:** Scout writing a real review (B-1).
 

@@ -72,6 +72,12 @@ function RunReport({ run }: { run: DiscoveryRun }) {
         <Text size="sm" weight="semibold">
           {status} · {at}
         </Text>
+        {run.provider && (
+          <Text type="supporting" size="sm">
+            {' '}
+            · {run.provider === 'serpapi' ? 'Google Events' : 'sample events'}
+          </Text>
+        )}
         <Text type="supporting" size="sm">
           {' '}
           · {run.searches.length} searches · {run.found} found · {run.added} added ·{' '}
@@ -226,11 +232,19 @@ export function EventsTracker() {
         </div>
       </div>
 
-      <Banner
-        status="info"
-        title="Preview"
-        description="Search results are sample events, not live Google, Eventbrite or LinkedIn results. Attending does not yet hand leads to outreach."
-      />
+      {lastRun?.provider === 'serpapi' ? (
+        <Banner
+          status="info"
+          title="Live search"
+          description="The last run searched Google Events, which includes Eventbrite and LinkedIn events. Events marked Sample came from earlier test runs. Attending does not yet hand leads to outreach."
+        />
+      ) : (
+        <Banner
+          status="info"
+          title="Preview"
+          description="Search results are sample events, not live Google, Eventbrite or LinkedIn results, until a SerpApi key is set up. Attending does not yet hand leads to outreach."
+        />
+      )}
       {message && (
         <Banner
           status={message.ok ? 'success' : 'error'}
@@ -303,6 +317,7 @@ export function EventsTracker() {
                       <span className="min-w-0 flex-1 truncate">
                         <Text weight="semibold">{e.name}</Text>
                       </span>
+                      {e.foundVia === 'sample' && <Badge variant="neutral" label="Sample" />}
                     </div>
                     <span className="truncate">
                       <Text type="supporting" size="sm">
@@ -339,6 +354,9 @@ export function EventsTracker() {
                     label={`Scout: ${selected.score}/100`}
                   />
                   <Badge variant="neutral" label={selected.eventType} />
+                  {selected.foundVia === 'sample' && (
+                    <Badge variant="warning" label="Sample event, not real" />
+                  )}
                   {selected.decision === 'attend' && <Badge variant="success" label="Attending" />}
                   {selected.decision === 'skip' && <Badge variant="neutral" label="Skipped" />}
                 </div>
