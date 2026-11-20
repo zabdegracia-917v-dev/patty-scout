@@ -89,7 +89,6 @@ You MUST update PROGRESS.md when you:
 | D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                          | 2026-11-20 | Someone else now works on Envoy                               |
 | D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)          |
 | D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced |
-| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced |
 
 ---
 
