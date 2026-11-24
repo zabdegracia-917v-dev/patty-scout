@@ -96,13 +96,12 @@ You MUST update PROGRESS.md when you:
 
 ## 5. Known Blockers
 
-| ID  | Blocker                                                                                                                                                                                                  | Impact                                           | Workaround                                                      |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                                                                                                          | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
-| B-2 | Event search runs on samples until `SERPAPI_API_KEY` is set (sample events are labelled everywhere)                                                                                                      | No real events yet                               | B-5                                                             |
-| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                                                                                            | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
-| B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout                                                                            | Review wording unproven                          | Run "Review the last run" once credit is back                   |
-| B-5 | No search key yet. SerpApi sign-up is blocked (its phone verification is not working); SearchApi needs no card. Someone creates a SearchApi account and pastes the key into `.env` (`SEARCHAPI_API_KEY`) | Live search unproven against real results        | SearchApi free 100 searches                                     |
+| ID  | Blocker                                                                                                                       | Impact                                           | Workaround                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| B-1 | AgentBase credit balance is below zero: LLM calls and Hannibal (database agent) answer HTTP 402                               | Discovery runs stop part way; no new database    | Someone with access tops up the organisation's AgentBase credit |
+| B-2 | Event search runs on samples until `SERPAPI_API_KEY` is set (sample events are labelled everywhere)                           | No real events yet                               | B-5                                                             |
+| B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                 | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                           |
+| B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout | Review wording unproven                          | Run "Review the last run" once credit is back                   |
 
 ---
 
@@ -142,6 +141,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-11-24 · Claude Code · Live event search verified ·** The person added a SearchApi key to `.env` (format checked without reading it out; 24 characters, plain text). Restarted the agents app; two live searches through the real module returned 21 events ("conferences in Manila") and 11 ("business events in Makati"), parsed with dates, cities, formats and links. Observations: broad searches bring in many off-target events (academic conference series, concerts, social meetups) that Scout must filter out; many results have no link and none had a price. A full discovery run is still blocked by AgentBase credit (B-1).
 
 - **2026-11-20 · Claude Code · SearchApi as a second event search source ·** The person could not sign up for SerpApi (its phone verification was not working). Added SearchApi (searchapi.io Google Events; 100 free searches, no credit card): `searchApiSearch` (key in an `Authorization` header, never the URL), `parseSearchApiEvent` (date text incl. Today/Tomorrow, city, venue, start time, price/free; no end date). `resolveEventSearch()`: SerpApi key → SearchApi key → labelled samples. Provider `searchapi` added; UI says "Google Events" for either live source. SearchApi's docs say Google Events now returns nothing for narrow searches, so Scout's instructions ask for broad searches with a place ("conferences in Manila") and do the narrowing when picking. Env: optional `SEARCHAPI_API_KEY` (schema, `.env.example`, empty line in `.env`). **Verified:** verify:poc ✓, lint ✓, unit 616 ✓ (+6 SearchApi), E2E 26/26 ✓. **Not verified:** a live SearchApi search (no key yet, B-5).
 
