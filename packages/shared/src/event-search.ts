@@ -402,17 +402,63 @@ export function sampleSearch(): EventSearch {
 }
 
 /**
- * The one choke point: SerpApi when its key is given, else SearchApi, else the labelled
- * samples. Both live sources return the same Google Events data. Callers pass the keys
- * from their own environment; this module never reads the environment itself.
+ * Primary first; when a call to it fails (searches used up, key refused, no answer), the
+ * same call goes to the backup. An empty answer is not a failure. `provider` names the
+ * source that answered the last call, so read it after awaiting the call.
  */
-export function resolveEventSearch(keys: {
-  serpApiKey?: string | null;
-  searchApiKey?: string | null;
-}): EventSearch {
+export function withBackup(
+  primary: EventSearch,
+  backup: EventSearch,
+  onFailover?: (error: Error) => void,
+): EventSearch {
+  const combined: EventSearch = {
+    provider: primary.provider,
+    async search(query, now) {
+      return attempt((s) => s.search(query, now));
+    },
+    async webSearch(query) {
+      return attempt((s) => s.webSearch(query));
+    },
+  };
+  async function attempt<T>(call: (s: EventSearch) => Promise<T>): Promise<T> {
+    try {
+      const result = await call(primary);
+      combined.provider = primary.provider;
+      return result;
+    } catch (err) {
+      onFailover?.(err as Error);
+      try {
+        const result = await call(backup);
+        combined.provider = backup.provider;
+        return result;
+      } catch (backupErr) {
+        combined.provider = backup.provider;
+        throw new Error(
+          `${(err as Error).message} The backup failed too: ${(backupErr as Error).message}`,
+          { cause: backupErr },
+        );
+      }
+    }
+  }
+  return combined;
+}
+
+/**
+ * The one choke point: SerpApi when its key is given, with SearchApi as its backup when
+ * that key is given too; else SearchApi alone; else the labelled samples. Both live
+ * sources return the same Google Events data. Callers pass the keys from their own
+ * environment; this module never reads the environment itself.
+ */
+export function resolveEventSearch(
+  keys: { serpApiKey?: string | null; searchApiKey?: string | null },
+  onFailover?: (error: Error) => void,
+): EventSearch {
   const serp = keys.serpApiKey?.trim();
-  if (serp) return serpApiSearch(serp);
   const searchApi = keys.searchApiKey?.trim();
+  if (serp && searchApi) {
+    return withBackup(serpApiSearch(serp), searchApiSearch(searchApi), onFailover);
+  }
+  if (serp) return serpApiSearch(serp);
   if (searchApi) return searchApiSearch(searchApi);
   return sampleSearch();
 }

@@ -20,7 +20,7 @@
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
 - **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
 - **Who's there** on each event (on demand): Scout lists the speakers, sponsors and exhibitors the event publishes, target accounts first (input sheet "Companies we want to meet"); while Scout's AI is blocked, a fallback shows the pages found and the target companies they name. `apps/web/app/WhosThere.tsx`, `packages/shared/src/whos-there.ts`, `apps/agents/src/mastra/lib/read-page.ts`.
-- **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi stays as a spare. This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
+- **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi is the automatic backup: any SerpApi call that fails is retried on SearchApi (`withBackup`). This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
 - Placeholder `example-agent` / `summary-agent` are still in the crew. `precast.lock.json` still names the origin project (never hand-edited).

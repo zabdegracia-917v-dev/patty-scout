@@ -9,6 +9,7 @@ import {
   sampleSearch,
   searchApiSearch,
   serpApiSearch,
+  withBackup,
 } from './event-search.js';
 
 const now = new Date('2026-11-20T08:00:00Z');
@@ -198,5 +199,60 @@ describe('searchApiSearch', () => {
       .catch((e: Error) => e);
     expect((err as Error).message).toContain('SearchApi key was refused');
     expect((err as Error).message).not.toContain(KEY);
+  });
+});
+
+describe('SerpApi with SearchApi as backup', () => {
+  const fake = (provider: 'serpapi' | 'searchapi', behaviour: 'ok' | 'empty' | 'fail') => ({
+    provider,
+    search: vi.fn(async () => {
+      if (behaviour === 'fail') throw new Error(`${provider} failed.`);
+      return behaviour === 'ok' ? [{ resultId: provider } as never] : [];
+    }),
+    webSearch: vi.fn(async () => {
+      if (behaviour === 'fail') throw new Error(`${provider} failed.`);
+      return [];
+    }),
+  });
+
+  it('uses SerpApi when it answers, and says so', async () => {
+    const serp = fake('serpapi', 'ok');
+    const backup = fake('searchapi', 'ok');
+    const s = withBackup(serp, backup);
+    await s.search('q', now);
+    expect(s.provider).toBe('serpapi');
+    expect(backup.search).not.toHaveBeenCalled();
+  });
+
+  it('does not spend a backup search when SerpApi simply finds nothing', async () => {
+    const backup = fake('searchapi', 'ok');
+    const s = withBackup(fake('serpapi', 'empty'), backup);
+    await expect(s.search('q', now)).resolves.toEqual([]);
+    expect(backup.search).not.toHaveBeenCalled();
+  });
+
+  it('retries the same search on SearchApi when SerpApi fails, and reports which answered', async () => {
+    const onFailover = vi.fn();
+    const backup = fake('searchapi', 'ok');
+    const s = withBackup(fake('serpapi', 'fail'), backup, onFailover);
+    const hits = await s.search('conferences in Manila', now);
+    expect(backup.search).toHaveBeenCalledWith('conferences in Manila', now);
+    expect(hits).toHaveLength(1);
+    expect(s.provider).toBe('searchapi');
+    expect(onFailover.mock.calls[0]![0].message).toBe('serpapi failed.');
+    await s.webSearch('x');
+    expect(backup.webSearch).toHaveBeenCalledWith('x');
+  });
+
+  it('names both failures when the backup fails too', async () => {
+    const s = withBackup(fake('serpapi', 'fail'), fake('searchapi', 'fail'));
+    await expect(s.search('q', now)).rejects.toThrow(
+      'serpapi failed. The backup failed too: searchapi failed.',
+    );
+  });
+
+  it('is what Scout gets when both keys are set', () => {
+    expect(resolveEventSearch({ serpApiKey: 'a', searchApiKey: 'b' }).provider).toBe('serpapi');
+    expect(resolveEventSearch({ serpApiKey: 'a' }).provider).toBe('serpapi');
   });
 });
