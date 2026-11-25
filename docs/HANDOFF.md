@@ -19,6 +19,7 @@
 - Shares Envoy's Postgres in its own `patty_scout_*` schemas (Hannibal also 402).
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
 - **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
+- **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
 - Placeholder `example-agent` / `summary-agent` are still in the crew. `precast.lock.json` still names the origin project (never hand-edited).
 

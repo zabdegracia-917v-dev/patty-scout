@@ -31,7 +31,7 @@
 
 `arctic` has been Arctic Night 2.0 since v0.12.0: the id stays so `pnpm set-theme arctic` and
 existing projects keep working, and the tokens are the revised palette. The token file also
-carries the first Arctic (`arctic`) and `kowloon`, AgentBase Studio's theme; neither is built.
+carries the first Arctic (`arctic`), which is not built, and `kowloon`, AgentBase Studio's theme, which this project builds (prefix `kw`) and uses since 2026-11-25. Fonts are emitted as `var(--font-<family-slug>, '<Family>')` so next/font can supply them (see `apps/web/app/theme/fonts.ts`).
 Lapland's families are Clarity City and Quicksand, Cappadocia's Epilogue and Fraunces; like the
 other themes' families they are named, not loaded, so a machine without them falls back to the
 system stack.

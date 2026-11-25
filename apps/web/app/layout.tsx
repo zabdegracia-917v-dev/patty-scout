@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import { APC_THEME } from './theme/apc-theme';
+import { themeFontClasses } from './theme/fonts';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // `data-apc-theme` selects the APC token set in theme/apc-themes.css.
     // Server-rendered, so the first paint is already themed.
-    <html lang="en" data-apc-theme={APC_THEME}>
+    <html lang="en" data-apc-theme={APC_THEME} className={themeFontClasses}>
       <body>
         <Providers>{children}</Providers>
       </body>

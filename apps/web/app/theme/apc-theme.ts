@@ -7,7 +7,7 @@
  * render the first paint unthemed and flash on hydration.
  *
  * Preview them all: https://apc-design-system.917v.dev (`arctic` is Arctic Night
- * 2.0 there).
+ * 2.0 there). `kowloon` is AgentBase Studio's own theme.
  */
 export const APC_THEMES = [
   'stockholm',
@@ -17,9 +17,10 @@ export const APC_THEMES = [
   'melbourne',
   'lapland',
   'cappadocia',
+  'kowloon',
 ] as const;
 
 export type ApcTheme = (typeof APC_THEMES)[number];
 
 /** Rewritten by `pnpm set-theme` — keep the literal on one line. */
-export const APC_THEME: ApcTheme = 'nova';
+export const APC_THEME: ApcTheme = 'kowloon';

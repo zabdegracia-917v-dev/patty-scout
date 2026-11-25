@@ -29,10 +29,15 @@
  * Semantic tokens carry Stockholm-light in `$value` and every other mode in
  * `$extensions.apc` keyed by a two-letter theme prefix: `sl` Stockholm, `pr`
  * Prague, `a2` Arctic Night 2.0, `nv` Nova, `mb` Melbourne, `lp` Lapland, `cp`
- * Cappadocia. Values may be literals or `{dotted.path}` aliases into any
- * collection. The file also carries collections Precast does not ship (`arctic`,
- * the first Arctic, and `kowloon`, AgentBase Studio's theme); only the entries in
- * APC_THEMES below are built.
+ * Cappadocia, `kw` Kowloon. Values may be literals or `{dotted.path}` aliases into
+ * any collection. The file also carries `arctic`, the first Arctic, which is not
+ * built; only the entries in APC_THEMES below are.
+ *
+ * ── Fonts ─────────────────────────────────────────────────────────────────────
+ * Each family is emitted as `var(--font-<family-slug>, '<Family>')`, so a family the
+ * web app loads with next/font (which sets that variable) is used, and one it does
+ * not load falls back to the name and then the system font. `display` is the page-
+ * title family (Kowloon's Bricolage Grotesque); globals.css gives it to `h1`.
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -81,7 +86,29 @@ export const APC_THEMES = [
     typography: 'stockholm',
     fonts: { body: 'Epilogue', heading: 'Fraunces' },
   },
+  {
+    // AgentBase Studio's theme. Reuses Stockholm's text styles in Rethink Sans;
+    // page titles in Bricolage Grotesque.
+    id: 'kowloon',
+    label: 'Kowloon (AgentBase)',
+    prefix: 'kw',
+    tokens: 'kowloon',
+    typography: 'stockholm',
+    fonts: { body: 'Rethink Sans', heading: 'Rethink Sans', display: 'Bricolage Grotesque' },
+  },
 ];
+
+/** `Rethink Sans` → `--font-rethink-sans`: the variable next/font sets for a loaded family. */
+export function fontVariable(family) {
+  return `--font-${family
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`;
+}
+
+function fontStack(family) {
+  return `var(${fontVariable(family)}, '${family}'), system-ui, sans-serif`;
+}
 
 export const DEFAULT_THEME = 'stockholm';
 
@@ -198,9 +225,11 @@ function fontStackFor(tokens, theme) {
     }
     return null;
   };
+  const headingFamily = theme.fonts?.heading ?? pick(heading);
   return {
     body: theme.fonts?.body ?? pick(body),
-    heading: theme.fonts?.heading ?? pick(heading),
+    heading: headingFamily,
+    display: theme.fonts?.display ?? headingFamily,
   };
 }
 
@@ -267,10 +296,9 @@ export function buildCss(tokens) {
     for (const [target, { value }] of declared) out.push(`    ${target}: ${value};`);
 
     const fonts = fontStackFor(tokens, theme);
-    if (fonts.body) out.push(`    --font-family-body: '${fonts.body}', system-ui, sans-serif;`);
-    if (fonts.heading) {
-      out.push(`    --font-family-heading: '${fonts.heading}', system-ui, sans-serif;`);
-    }
+    if (fonts.body) out.push(`    --font-family-body: ${fontStack(fonts.body)};`);
+    if (fonts.heading) out.push(`    --font-family-heading: ${fontStack(fonts.heading)};`);
+    if (fonts.display) out.push(`    --font-family-display: ${fontStack(fonts.display)};`);
 
     out.push('  }');
     out.push('');

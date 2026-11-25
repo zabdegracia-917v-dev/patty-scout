@@ -59,6 +59,16 @@
   :where(h1, h2, h3, h4, h5, h6, dt, figcaption, caption, legend, th, blockquote) {
     text-wrap: balance;
   }
+
+  /*
+   * Page titles use the theme's display family (Kowloon: Bricolage Grotesque).
+   * Astryx headings read `--font-family-heading`, so redefining it on the h1
+   * itself switches just the title; themes without a display family emit the
+   * heading family as display, so nothing changes for them.
+   */
+  :where(h1) {
+    --font-family-heading: var(--font-family-display);
+  }
 }
 
 @import 'tailwindcss/utilities.css' layer(utilities);
