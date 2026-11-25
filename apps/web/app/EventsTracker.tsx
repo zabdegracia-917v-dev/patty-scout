@@ -10,6 +10,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Text } from '@astryxdesign/core/Text';
+import { WhosThere } from './WhosThere';
 import {
   canAttend,
   safeEventUrl,
@@ -426,6 +427,8 @@ export function EventsTracker() {
                   <Text size="sm">{selected.spendCase}</Text>
                 </div>
               </div>
+
+              <WhosThere event={selected} onChanged={load} />
 
               <SegmentedControl
                 label="How relevant is it?"

@@ -7,6 +7,7 @@ import {
   type FoundEvent,
 } from './scout.js';
 import { sampleSearchIndex, searchSample } from './event-samples.js';
+import type { WebPage } from './whos-there.js';
 
 /**
  * Scout's event search MODULE (see the capability-modules pattern).
@@ -28,6 +29,74 @@ export interface SearchHit extends FoundEvent {
 export interface EventSearch {
   provider: EventSearchProvider;
   search(query: string, now: Date): Promise<SearchHit[]>;
+  /** Ordinary Google web results (title, link, snippet), for finding speaker and sponsor pages. */
+  webSearch(query: string): Promise<WebPage[]>;
+}
+
+interface OrganicResult {
+  title?: string;
+  link?: string;
+  snippet?: string;
+}
+
+/**
+ * The real page behind a result link. Google sometimes links to itself
+ * (`google.com/url?q=…`); unwrap that, and drop other Google links, which are not the page.
+ */
+export function realPageUrl(link: string | undefined): string | null {
+  const url = safeEventUrl(link);
+  if (!url) return null;
+  const u = new URL(url);
+  if (!/(^|\.)google\.[a-z.]+$/i.test(u.hostname)) return url;
+  const inner = u.searchParams.get('url') ?? u.searchParams.get('q');
+  const unwrapped = safeEventUrl(inner);
+  return unwrapped && !/(^|\.)google\.[a-z.]+$/i.test(new URL(unwrapped).hostname)
+    ? unwrapped
+    : null;
+}
+
+/** Google web results as pages: real http(s) pages only, at most 8. */
+export function pagesFromOrganic(results: OrganicResult[] | undefined): WebPage[] {
+  const pages: WebPage[] = [];
+  for (const r of results ?? []) {
+    const url = realPageUrl(r.link);
+    if (!url || !r.title?.trim()) continue;
+    pages.push({ title: r.title.trim(), url, snippet: (r.snippet ?? '').trim() });
+    if (pages.length >= 8) break;
+  }
+  return pages;
+}
+
+/** One web search request, with failures explained in plain words and never the key. */
+async function fetchWebResults(
+  name: 'SerpApi' | 'SearchApi',
+  fetchImpl: typeof fetch,
+  url: URL,
+  init: RequestInit,
+): Promise<WebPage[]> {
+  let res: Response;
+  try {
+    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(30_000) });
+  } catch (err) {
+    throw new Error(`Web search did not answer (${(err as Error).name}).`, { cause: err });
+  }
+  const body = (await res.json().catch(() => ({}))) as {
+    organic_results?: OrganicResult[];
+    error?: string;
+  };
+  if (!res.ok) {
+    const reason =
+      res.status === 401 || res.status === 403
+        ? `the ${name} key was refused`
+        : res.status === 429
+          ? `the ${name} searches are used up`
+          : `${name} answered HTTP ${res.status}`;
+    throw new Error(`Web search failed: ${reason}.`);
+  }
+  if (body.error && !/(hasn't returned any results|no results)/i.test(body.error)) {
+    throw new Error(`Web search failed: ${body.error.slice(0, 160)}`);
+  }
+  return pagesFromOrganic(body.organic_results);
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -193,6 +262,17 @@ export function serpApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch): 
       }
       return hits;
     },
+    async webSearch(query) {
+      const url = new URL(SERPAPI_URL);
+      url.search = new URLSearchParams({
+        engine: 'google',
+        q: query,
+        hl: 'en',
+        gl: 'ph',
+        api_key: apiKey,
+      }).toString();
+      return fetchWebResults('SerpApi', fetchImpl, url, {});
+    },
   };
 }
 
@@ -295,6 +375,13 @@ export function searchApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch)
       }
       return hits;
     },
+    async webSearch(query) {
+      const url = new URL(SEARCHAPI_URL);
+      url.search = new URLSearchParams({ engine: 'google', q: query, hl: 'en' }).toString();
+      return fetchWebResults('SearchApi', fetchImpl, url, {
+        headers: { authorization: `Bearer ${apiKey}` },
+      });
+    },
   };
 }
 
@@ -306,6 +393,10 @@ export function sampleSearch(): EventSearch {
       return searchSample(sampleSearchIndex(), query).map(
         ({ keywords: _k, eventType: _t, industries: _i, ...e }) => ({ ...e }),
       );
+    },
+    // Samples have no web pages behind them, so there is nothing to find.
+    async webSearch() {
+      return [];
     },
   };
 }

@@ -11,6 +11,7 @@
  */
 
 import { PROJECT_NAME } from './database.js';
+import type { WhosThere } from './whos-there.js';
 
 export interface Queryable {
   query<R = unknown>(text: string, values?: unknown[]): Promise<{ rows: R[] }>;
@@ -28,6 +29,8 @@ export interface InputSheet {
   clientProfiles: string;
   regions: string[];
   monthsAhead: number;
+  /** Target accounts: marked first when an event lists them as speakers, sponsors… */
+  targetCompanies: string[];
 }
 
 export const EVENT_SOURCES = ['google', 'eventbrite', 'linkedin'] as const;
@@ -78,6 +81,8 @@ export interface TrackedEvent extends EventDetails {
   foundVia: EventSearchProvider;
   /** `scout`: Scout's AI scored it · `keywords`: matched by keywords, not reviewed by Scout. */
   assessedBy: AssessedBy;
+  /** Who the event lists publicly (speakers, sponsors…), once someone has looked. */
+  whosThere: WhosThere | null;
   /** Scout's view: 0–100 fit with the input sheet, why, and whether it is worth the spend. */
   score: number;
   why: string;
@@ -133,6 +138,7 @@ export const SAMPLE_INPUT_SHEET: InputSheet = {
     'Heads of digital, product and risk at Philippine banks, e-wallets and insurers with 500+ employees who onboard customers online.',
   regions: ['Metro Manila', 'Cebu', 'Singapore'],
   monthsAhead: 4,
+  targetCompanies: ['BPI', 'GCash', 'Maya', 'UnionBank', 'Pru Life UK'],
 };
 
 // ── Pure rules ────────────────────────────────────────────────────────────────
@@ -342,6 +348,10 @@ export async function ensureScoutTables(db: Queryable): Promise<void> {
   await db.query(
     `ALTER TABLE ${E} ADD COLUMN IF NOT EXISTS assessed_by text NOT NULL DEFAULT 'scout'`,
   );
+  await db.query(`ALTER TABLE ${E} ADD COLUMN IF NOT EXISTS whos_there jsonb`);
+  await db.query(
+    `ALTER TABLE ${P} ADD COLUMN IF NOT EXISTS target_companies text[] NOT NULL DEFAULT '{}'`,
+  );
   await db.query(`ALTER TABLE ${R}
     ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'ai',
     ADD COLUMN IF NOT EXISTS provider text,
@@ -356,6 +366,7 @@ export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
     client_profiles: string;
     regions: string[];
     months_ahead: number;
+    target_companies: string[] | null;
   }>(`SELECT * FROM ${P} WHERE id = 1`);
   const r = rows[0];
   return r
@@ -365,18 +376,21 @@ export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
         clientProfiles: r.client_profiles,
         regions: r.regions,
         monthsAhead: r.months_ahead,
+        targetCompanies: r.target_companies ?? [],
       }
     : null;
 }
 
 export async function saveInputSheet(db: Queryable, s: InputSheet, by: string): Promise<void> {
   await db.query(
-    `INSERT INTO ${P} (id, event_types, industries, client_profiles, regions, months_ahead, updated_by)
-     VALUES (1,$1,$2,$3,$4,$5,$6)
+    `INSERT INTO ${P} (id, event_types, industries, client_profiles, regions, months_ahead,
+       target_companies, updated_by)
+     VALUES (1,$1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (id) DO UPDATE SET event_types = EXCLUDED.event_types, industries = EXCLUDED.industries,
        client_profiles = EXCLUDED.client_profiles, regions = EXCLUDED.regions,
-       months_ahead = EXCLUDED.months_ahead, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [s.eventTypes, s.industries, s.clientProfiles, s.regions, s.monthsAhead, by],
+       months_ahead = EXCLUDED.months_ahead, target_companies = EXCLUDED.target_companies,
+       updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [s.eventTypes, s.industries, s.clientProfiles, s.regions, s.monthsAhead, s.targetCompanies, by],
   );
 }
 
@@ -537,6 +551,7 @@ interface EventRow {
   created_at: Date;
   found_via?: EventSearchProvider;
   assessed_by?: AssessedBy;
+  whos_there?: WhosThere | null;
 }
 
 /** A `date` column arrives as a local-midnight Date; keep just the calendar day. */
@@ -551,6 +566,7 @@ function toEvent(r: EventRow): TrackedEvent {
     id: r.id,
     foundVia: r.found_via ?? 'sample',
     assessedBy: r.assessed_by ?? 'scout',
+    whosThere: r.whos_there ?? null,
     name: r.name,
     url: r.url,
     source: r.source,

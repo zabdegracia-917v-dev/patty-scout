@@ -180,3 +180,45 @@ test.describe('Scout playbook (SCOUT-E2E-004)', () => {
     expect(approved).toBe(true);
   });
 });
+
+test.describe("Scout who's there (SCOUT-E2E-005)", () => {
+  test('finds who is there and lists target accounts first', async ({ page }) => {
+    await signedIn(page);
+    let looked = false;
+    const whosThere = {
+      status: 'done',
+      mode: 'ai',
+      startedAt: '2026-11-25T00:00:00.000Z',
+      checkedAt: '2026-11-25T00:00:00.000Z',
+      checkedBy: 'tester@example.com',
+      pages: [{ title: 'Speakers', url: 'https://events.example/speakers', snippet: '' }],
+      entries: [
+        {
+          company: 'GCash',
+          person: 'Ana Cruz',
+          role: 'Head of Risk',
+          kind: 'speaker',
+          sourceUrl: 'https://events.example/speakers',
+          target: true,
+          fitsProfile: true,
+          why: 'E-wallet risk leader',
+        },
+      ],
+    };
+    await page.route('**/api/events', (r) =>
+      json(r, { events: [event(looked ? { whosThere } : { whosThere: null })] }),
+    );
+    await page.route('**/api/runs', (r) => json(r, { runs: [] }));
+    await page.route('**/api/team', (r) => json(r, { team }));
+    await page.route('**/api/events/*/whos-there', (r) => {
+      looked = true;
+      return json(r, { whosThere });
+    });
+    await page.goto('/');
+    await expect(page.getByText('Attendee lists are not published.')).toBeVisible();
+    await page.getByRole('button', { name: 'Find who’s there' }).click();
+    await expect(page.getByText('Ana Cruz, Head of Risk')).toBeVisible();
+    await expect(page.getByText('Target account', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 company listed · 1 target account')).toBeVisible();
+  });
+});

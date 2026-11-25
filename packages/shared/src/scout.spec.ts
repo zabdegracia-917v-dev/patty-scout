@@ -17,6 +17,7 @@ const ev = (over: Partial<TrackedEvent>): TrackedEvent => ({
   id: '1',
   foundVia: 'sample',
   assessedBy: 'scout',
+  whosThere: null,
   name: 'Digital Banking Summit',
   url: 'https://events.example/dbs',
   source: 'google',

@@ -16,6 +16,7 @@ interface Form {
   clientProfiles: string;
   regions: string;
   monthsAhead: string;
+  targetCompanies: string;
 }
 
 /** H1 — the growth team says what kinds of events and people Scout should look for. */
@@ -38,6 +39,7 @@ export function InputSheet() {
           clientProfiles: d.sheet.clientProfiles,
           regions: d.sheet.regions.join(', '),
           monthsAhead: String(d.sheet.monthsAhead),
+          targetCompanies: (d.sheet.targetCompanies ?? []).join('\n'),
         });
       })
       .catch(() => setError('Could not load the input sheet.'));
@@ -57,6 +59,7 @@ export function InputSheet() {
         clientProfiles: form.clientProfiles,
         regions: splitList(form.regions),
         monthsAhead: Number(form.monthsAhead),
+        targetCompanies: splitList(form.targetCompanies),
       }),
     });
     setSaving(false);
@@ -126,6 +129,14 @@ export function InputSheet() {
             value={form.clientProfiles}
             rows={4}
             onChange={set('clientProfiles')}
+          />
+          <TextArea
+            label="Companies we want to meet"
+            isOptional
+            description="Your target accounts, one per line or separated by commas. When an event lists one as a speaker, sponsor or exhibitor, it is marked first."
+            value={form.targetCompanies}
+            rows={4}
+            onChange={set('targetCompanies')}
           />
           {error && <Banner status="error" title={error} />}
           {saved && (

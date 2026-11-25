@@ -25,6 +25,8 @@ const Body = z.object({
   clientProfiles: z.string().trim().min(1).max(3000),
   regions: list,
   monthsAhead: z.number().int().min(1).max(12),
+  /** Companies we want to meet; optional, up to 100. */
+  targetCompanies: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
 });
 
 /** PUT /api/input-sheet — save the input sheet Scout searches from. */
