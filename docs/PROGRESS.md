@@ -84,13 +84,14 @@ You MUST update PROGRESS.md when you:
 
 ## 4. Open Decisions
 
-| ID    | Decision                                                                                                            | Date       | Rationale                                                                                                                 |
-| ----- | ------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                          | 2026-11-20 | Someone else now works on Envoy                                                                                           |
-| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                      | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)                                                                      |
-| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced                                                             |
-| D-004 | Real event search through SerpApi Google Events, as an optional module with labelled samples as the floor           | 2026-11-20 | Eventbrite search API retired 2019; Google Custom Search closed to new customers, ends 2027-01-01; no search on AgentBase |
-| D-005 | Add SearchApi as a second Google Events source (SerpApi first if both keys exist)                                   | 2026-11-20 | SerpApi phone verification not working for the person; SearchApi has the same data, no card                               |
+| ID    | Decision                                                                                                                                                                                                                                               | Date       | Rationale                                                                                                                 |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| D-001 | Scout is its own project, not part of Envoy; built from Envoy's foundation                                                                                                                                                                             | 2026-11-20 | Someone else now works on Envoy                                                                                           |
+| D-002 | Input sheet and events tracker live in the app (CSV export), not Google Sheets                                                                                                                                                                         | 2026-11-20 | Globe blocks Workspace OAuth (same as Envoy's Gmail)                                                                      |
+| D-003 | Any signed-in team member can approve playbook changes (who approved is recorded); no separate growth-lead role yet                                                                                                                                    | 2026-11-20 | Keeps the PoC small; add a role if the team wants it enforced                                                             |
+| D-004 | Real event search through SerpApi Google Events, as an optional module with labelled samples as the floor                                                                                                                                              | 2026-11-20 | Eventbrite search API retired 2019; Google Custom Search closed to new customers, ends 2027-01-01; no search on AgentBase |
+| D-005 | Add SearchApi as a second Google Events source (SerpApi first if both keys exist)                                                                                                                                                                      | 2026-11-20 | SerpApi phone verification not working for the person; SearchApi has the same data, no card                               |
+| D-006 | When Scout does not answer, `POST /api/runs` runs discovery without AI in the web app (shared `runKeywordDiscovery`, same event search); every event is labelled "matched by keywords, not reviewed by Scout", scores capped at 80, spend not assessed | 2026-11-25 | Lets the local demo run while AgentBase credit is below zero; no agent involved, so the A2A-only rule is untouched        |
 
 ---
 
@@ -127,6 +128,9 @@ You MUST update PROGRESS.md when you:
 
 ## 8. Session Log
 
+<auto-journal: 2026-11-25 03:18:04 — file edit>
+
+<auto-journal: 2026-11-25 03:12:04 — file edit>
 <auto-journal: 2026-11-20 06:29:59 — file edit>
 <auto-journal: 2026-11-20 06:21:18 — file edit>
 
@@ -141,6 +145,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-11-25 · Claude Code · Discovery without AI (keyword fallback) ·** The person asked whether the demo runs without AgentBase credit. Moved the event search module and samples into `packages/shared` (`event-search.ts`, `event-samples.ts`; Node crypto replaced by FNV-1a so it can be bundled; keys passed in, agents wrapper `lib/event-search.ts`). New `packages/shared/src/keyword-discovery.ts`: `buildKeywordSearches` (≤4 broad searches from the regions), `keywordMatch` (industry words incl. synonyms anywhere; general business/tech words only in the name and only for wanted event types; academic "International Conference on …" series skipped; Metro Manila cities count as Metro Manila; score cap 80; why = "Matched by keywords, not reviewed by Scout: …"; spend "Not assessed"), `runKeywordDiscovery`. `POST /api/runs` falls back to it when Scout fails and records `run.mode = 'keywords'`; events get `assessed_by = 'keywords'`. UI: warning banner, "Keyword match" badges, "Keyword score", run report says "matched by keywords". **Verified:** verify:poc ✓, lint ✓, unit 623 ✓ (new `keyword-discovery.spec.ts` 7; route fallback tests), E2E 26/26 ✓. Live: first keyword run added 16 events, too loose (SearchApi tags many events "Category: Business"); tightened, removed those 16 unrated test events, re-ran: 4 searches, 48 found, 5 added (SEAMLESS Singapore, AI Revolution Summit QC, Tech 2.0, a digital marketing & tech conference, an AI founders meetup). Also fixed backspace characters an edit script had written in place of `\b`. ~10 of 100 SearchApi searches used so far.
 
 - **2026-11-24 · Claude Code · Live event search verified ·** The person added a SearchApi key to `.env` (format checked without reading it out; 24 characters, plain text). Restarted the agents app; two live searches through the real module returned 21 events ("conferences in Manila") and 11 ("business events in Makati"), parsed with dates, cities, formats and links. Observations: broad searches bring in many off-target events (academic conference series, concerts, social meetups) that Scout must filter out; many results have no link and none had a price. A full discovery run is still blocked by AgentBase credit (B-1).
 

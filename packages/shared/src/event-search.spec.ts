@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@precast/shared', async (orig) => {
-  const real = await orig<typeof import('@precast/shared')>();
-  return { ...real, parseApiEnv: vi.fn() };
-});
-
-import { parseApiEnv } from '@precast/shared';
 import {
   endDay,
   parseGoogleEvent,
@@ -15,7 +9,7 @@ import {
   sampleSearch,
   searchApiSearch,
   serpApiSearch,
-} from './event-search';
+} from './event-search.js';
 
 const now = new Date('2026-11-20T08:00:00Z');
 
@@ -128,25 +122,14 @@ describe('serpApiSearch', () => {
 
 describe('resolveEventSearch (the one choke point)', () => {
   it('prefers SerpApi, then SearchApi, then labelled samples', () => {
-    vi.mocked(parseApiEnv).mockReturnValue({
-      SERPAPI_API_KEY: 'a',
-      SEARCHAPI_API_KEY: 'b',
-    } as never);
-    expect(resolveEventSearch().provider).toBe('serpapi');
-    vi.mocked(parseApiEnv).mockReturnValue({
-      SERPAPI_API_KEY: '',
-      SEARCHAPI_API_KEY: 'b',
-    } as never);
-    expect(resolveEventSearch().provider).toBe('searchapi');
+    expect(resolveEventSearch({ serpApiKey: 'a', searchApiKey: 'b' }).provider).toBe('serpapi');
+    expect(resolveEventSearch({ serpApiKey: '', searchApiKey: 'b' }).provider).toBe('searchapi');
   });
 
   it('searches live with a key, and falls back to labelled samples without one', () => {
-    vi.mocked(parseApiEnv).mockReturnValue({ SERPAPI_API_KEY: KEY } as never);
-    expect(resolveEventSearch().provider).toBe('serpapi');
-    vi.mocked(parseApiEnv).mockReturnValue({ SERPAPI_API_KEY: '  ' } as never);
-    expect(resolveEventSearch().provider).toBe('sample');
-    vi.mocked(parseApiEnv).mockReturnValue({} as never);
-    expect(resolveEventSearch().provider).toBe('sample');
+    expect(resolveEventSearch({ serpApiKey: KEY }).provider).toBe('serpapi');
+    expect(resolveEventSearch({ serpApiKey: '  ' }).provider).toBe('sample');
+    expect(resolveEventSearch({}).provider).toBe('sample');
   });
 
   it('sample results carry no search keywords or classification', async () => {

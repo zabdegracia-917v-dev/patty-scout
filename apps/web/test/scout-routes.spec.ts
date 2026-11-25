@@ -4,6 +4,7 @@ vi.mock('../app/lib/auth', () => ({ getSignedInUser: vi.fn() }));
 vi.mock('../app/lib/scout-db', () => ({ scoutDb: vi.fn(), listTeam: vi.fn() }));
 vi.mock('../app/lib/a2a-client', () => ({ callAgent: vi.fn() }));
 vi.mock('../app/lib/agent-context', () => ({ resourceIdFor: () => 'r1' }));
+vi.mock('../app/lib/event-search', () => ({ webEventSearch: () => ({ provider: 'searchapi' }) }));
 vi.mock('@precast/shared', async (orig) => {
   const real = await orig<typeof import('@precast/shared')>();
   return {
@@ -16,10 +17,18 @@ vi.mock('@precast/shared', async (orig) => {
     finishRun: vi.fn(),
     saveInputSheet: vi.fn(),
     getInputSheet: vi.fn(),
+    runKeywordDiscovery: vi.fn(),
   };
 });
 
-import { decideEvent, finishRun, getEvent, saveInputSheet, startRun } from '@precast/shared';
+import {
+  decideEvent,
+  finishRun,
+  getEvent,
+  runKeywordDiscovery,
+  saveInputSheet,
+  startRun,
+} from '@precast/shared';
 import { POST as decide } from '../app/api/events/[id]/route';
 import { GET as listEventsRoute } from '../app/api/events/route';
 import { GET as exportCsv } from '../app/api/events/export/route';
@@ -145,9 +154,30 @@ describe('Scout routes', () => {
     expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'done', summary: 'done' });
   });
 
-  it('records a failed run when Scout fails', async () => {
+  it('falls back to keyword discovery when Scout does not answer, and says so', async () => {
     vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
     vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
+    vi.mocked(runKeywordDiscovery).mockResolvedValue({
+      searches: [],
+      added: 5,
+      duplicates: 2,
+      failed: 0,
+    });
+    vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 5, mode: 'keywords' } as never);
+    const res = await startRunRoute(req('/api/runs', 'POST'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ keywordsOnly: true });
+    expect(vi.mocked(runKeywordDiscovery).mock.calls[0]![1]).toBe(ID);
+    const outcome = vi.mocked(finishRun).mock.calls[0]![2];
+    expect(outcome).toMatchObject({ status: 'done', mode: 'keywords' });
+    expect(outcome.summary).toMatch(/matched events by keywords instead: 5 added, 2 already/);
+    expect(outcome.summary).toMatch(/None of them were reviewed by Scout/);
+  });
+
+  it('records a failed run when the keyword fallback fails too', async () => {
+    vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
+    vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
+    vi.mocked(runKeywordDiscovery).mockRejectedValue(new Error('database down'));
     expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(502);
     expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'failed', summary: null });
   });

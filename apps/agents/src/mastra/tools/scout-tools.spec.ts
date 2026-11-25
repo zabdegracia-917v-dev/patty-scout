@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleSearchIndex, searchSample } from './mocks/event-search-fixtures';
+import { sampleSearchIndex, searchSample } from '@precast/shared';
 
 describe('searchSample', () => {
   it('matches any meaningful word of the query', () => {

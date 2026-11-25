@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server';
-import { finishRun, listRuns, startRun } from '@precast/shared';
+import {
+  SAMPLE_INPUT_SHEET,
+  finishRun,
+  getInputSheet,
+  listRuns,
+  runKeywordDiscovery,
+  startRun,
+} from '@precast/shared';
 import { callAgent } from '../../lib/a2a-client';
 import { resourceIdFor } from '../../lib/agent-context';
 import { SCOUT_UNAVAILABLE } from '../../lib/agent-failure';
 import { getSignedInUser } from '../../lib/auth';
+import { webEventSearch } from '../../lib/event-search';
 import { scoutDb } from '../../lib/scout-db';
 import { log } from '../../lib/logger';
 
@@ -23,6 +31,10 @@ export async function GET(request: Request) {
  * POST /api/runs — start a discovery run and ask Scout (over A2A) to do it. The run is
  * created here first, so the report's dates and counts come from the database, and
  * Scout can only write to the run it was given.
+ *
+ * When Scout does not answer (for example while the AgentBase credit is below zero), the
+ * run falls back to discovery without AI: broad searches from the input sheet, events
+ * matched by keywords, each one labelled as not reviewed by Scout.
  */
 export async function POST(request: Request) {
   const user = await getSignedInUser(request.headers);
@@ -39,14 +51,35 @@ export async function POST(request: Request) {
     resourceId: resourceIdFor(user),
     onBehalfOf: user.id,
   });
-  const done = await finishRun(db, run.id, {
-    status: reply.ok ? 'done' : 'failed',
-    summary: reply.ok ? (reply.text ?? '') : null,
-  });
-  if (!reply.ok) {
-    log.error({ runId: run.id, status: reply.status, error: reply.error }, 'discovery run failed');
+  if (reply.ok) {
+    const done = await finishRun(db, run.id, { status: 'done', summary: reply.text ?? '' });
+    log.info({ runId: run.id, added: done?.added, by: user.id }, 'discovery run finished');
+    return NextResponse.json({ run: done });
+  }
+
+  log.warn(
+    { runId: run.id, status: reply.status, error: reply.error },
+    'Scout did not answer; running discovery by keywords',
+  );
+  try {
+    const sheet = (await getInputSheet(db)) ?? SAMPLE_INPUT_SHEET;
+    const result = await runKeywordDiscovery(db, run.id, sheet, webEventSearch(), new Date());
+    const failed = result.failed
+      ? `, ${result.failed} search${result.failed === 1 ? '' : 'es'} failed`
+      : '';
+    const done = await finishRun(db, run.id, {
+      status: 'done',
+      mode: 'keywords',
+      summary:
+        `Scout’s AI did not answer, so this run matched events by keywords instead: ` +
+        `${result.added} added, ${result.duplicates} already on the tracker${failed}. ` +
+        `None of them were reviewed by Scout.`,
+    });
+    log.info({ runId: run.id, added: result.added, by: user.id }, 'keyword discovery finished');
+    return NextResponse.json({ run: done, keywordsOnly: true });
+  } catch (err) {
+    log.error({ runId: run.id, err: (err as Error).message }, 'keyword discovery failed');
+    const done = await finishRun(db, run.id, { status: 'failed', summary: null });
     return NextResponse.json({ run: done, error: SCOUT_UNAVAILABLE }, { status: 502 });
   }
-  log.info({ runId: run.id, added: done?.added, by: user.id }, 'discovery run finished');
-  return NextResponse.json({ run: done });
 }

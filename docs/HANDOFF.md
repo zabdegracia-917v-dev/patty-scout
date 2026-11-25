@@ -15,7 +15,7 @@
 **Scout PoC (Backline flowchart 1: leads and events discovery).** The growth team fills in the input sheet (`/input-sheet`); **Run discovery** (`POST /api/runs`) creates a run and asks `scout` over A2A to build keyword searches, search, and append new events to the events tracker with a score, why, and a case for the spend. The home page is the tracker: rate relevance, tick who goes, Attend or Skip, with the last run's report and CSV export.
 
 - **Real event search is built** as an optional module (`apps/agents/src/mastra/lib/event-search.ts`): Google Events through SerpApi (`SERPAPI_API_KEY`) or SearchApi (`SEARCHAPI_API_KEY`), labelled sample events otherwise. A SearchApi key is in `.env` and live search was verified on 2026-11-24 (21 and 11 real events for two Manila searches). Many results are off-target; Scout filters them.
-- **AgentBase credit is below zero** (HTTP 402): discovery stops part way. The 2026-11-20 run added 4 events before it hit this.
+- **AgentBase credit is below zero** (HTTP 402). While it is, **Run discovery falls back to keyword matching** (`packages/shared/src/keyword-discovery.ts`, called from `apps/web/app/api/runs/route.ts`): real Google Events results, every event labelled "Keyword match, not reviewed by Scout". Review the last run and chat still need the AI.
 - Shares Envoy's Postgres in its own `patty_scout_*` schemas (Hannibal also 402).
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
 - **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
@@ -109,9 +109,11 @@ apps/web/app/InputSheet.tsx  ← /input-sheet: what Scout looks for
 apps/web/app/api/{events,input-sheet,runs,team}/ ← Scout routes (all 401 when signed out)
 apps/agents/src/mastra/agents/scout.ts ← Scout (discovery run)
 apps/agents/src/mastra/tools/scout-tools.ts ← Scout's tools
-apps/agents/src/mastra/lib/event-search.ts ← event search module: SerpApi Google Events, or labelled samples (tools/mocks/event-search-fixtures.ts)
+apps/agents/src/mastra/lib/event-search.ts ← Scout's event search with the agents app's keys
 apps/web/app/Playbook.tsx    ← /playbook: Scout's review, approve / reject / revise, history + restore
 packages/shared/src/scout.ts ← input sheet, runs, events tracker, playbook (SQL + pure rules)
+packages/shared/src/event-search.ts + event-samples.ts ← event search module (SerpApi / SearchApi / samples), shared by both apps
+packages/shared/src/keyword-discovery.ts ← discovery without AI (fallback when Scout does not answer)
 packages/shared/src/         ← env parser (zod, ESM) + Postgres-only DATABASE_URL validation + shared types
 templates/                   ← feed-forward planning docs (PRD, DATA_MODEL, AGENT_SPEC, DESIGN_SYSTEM)
 scripts/bootstrap.mjs        ← new-project bootstrap (rename + set-ports + deps + reset docs + blank git)

@@ -78,6 +78,12 @@ function RunReport({ run }: { run: DiscoveryRun }) {
             · {run.provider === 'sample' ? 'sample events' : 'Google Events'}
           </Text>
         )}
+        {run.mode === 'keywords' && (
+          <Text type="supporting" size="sm">
+            {' '}
+            · matched by keywords (Scout’s AI did not answer)
+          </Text>
+        )}
         <Text type="supporting" size="sm">
           {' '}
           · {run.searches.length} searches · {run.found} found · {run.added} added ·{' '}
@@ -124,7 +130,9 @@ export function EventsTracker() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; warn?: boolean; text: string } | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const [ev, rn] = await Promise.all([fetch('/api/events'), fetch('/api/runs')]);
@@ -185,15 +193,25 @@ export function EventsTracker() {
     setRunning(true);
     setMessage(null);
     const res = await fetch('/api/runs', { method: 'POST' });
-    const d = (await res.json().catch(() => ({}))) as { run?: DiscoveryRun; error?: string };
+    const d = (await res.json().catch(() => ({}))) as {
+      run?: DiscoveryRun;
+      keywordsOnly?: boolean;
+      error?: string;
+    };
     setRunning(false);
     setMessage(
-      res.ok && d.run
+      res.ok && d.run && d.keywordsOnly
         ? {
-            ok: true,
-            text: `Run finished: ${d.run.added} new event${d.run.added === 1 ? '' : 's'} added, ${d.run.duplicates} duplicate${d.run.duplicates === 1 ? '' : 's'} skipped.`,
+            ok: false,
+            warn: true,
+            text: `Scout’s AI didn’t answer, so this run matched events by keywords: ${d.run.added} added, ${d.run.duplicates} already on the tracker. They are marked “Keyword match” and were not reviewed by Scout.`,
           }
-        : { ok: false, text: d.error ?? 'The run failed.' },
+        : res.ok && d.run
+          ? {
+              ok: true,
+              text: `Run finished: ${d.run.added} new event${d.run.added === 1 ? '' : 's'} added, ${d.run.duplicates} duplicate${d.run.duplicates === 1 ? '' : 's'} skipped.`,
+            }
+          : { ok: false, text: d.error ?? 'The run failed.' },
     );
     setFilter('rate');
     setSelectedId(null);
@@ -247,9 +265,9 @@ export function EventsTracker() {
       )}
       {message && (
         <Banner
-          status={message.ok ? 'success' : 'error'}
-          title={message.ok ? message.text : 'Something went wrong'}
-          description={message.ok ? undefined : message.text}
+          status={message.ok ? 'success' : message.warn ? 'warning' : 'error'}
+          title={message.ok || message.warn ? message.text : 'Something went wrong'}
+          description={message.ok || message.warn ? undefined : message.text}
         />
       )}
       {loadError && <Banner status="error" title="Tracker unavailable" description={loadError} />}
@@ -317,6 +335,9 @@ export function EventsTracker() {
                       <span className="min-w-0 flex-1 truncate">
                         <Text weight="semibold">{e.name}</Text>
                       </span>
+                      {e.assessedBy === 'keywords' && (
+                        <Badge variant="neutral" label="Keyword match" />
+                      )}
                       {e.foundVia === 'sample' && <Badge variant="neutral" label="Sample" />}
                     </div>
                     <span className="truncate">
@@ -351,9 +372,16 @@ export function EventsTracker() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant={scoreVariant(selected.score)}
-                    label={`Scout: ${selected.score}/100`}
+                    label={
+                      selected.assessedBy === 'keywords'
+                        ? `Keyword score: ${selected.score}/100`
+                        : `Scout: ${selected.score}/100`
+                    }
                   />
                   <Badge variant="neutral" label={selected.eventType} />
+                  {selected.assessedBy === 'keywords' && (
+                    <Badge variant="warning" label="Matched by keywords, not reviewed by Scout" />
+                  )}
                   {selected.foundVia === 'sample' && (
                     <Badge variant="warning" label="Sample event, not real" />
                   )}

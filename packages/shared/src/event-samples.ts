@@ -5,7 +5,7 @@
  * Every tool that reads from here returns `_mock: true`. Tracked as a blocker in
  * docs/PROGRESS.md. Dates are relative to today so the sample always has upcoming events.
  */
-import type { EventDetails } from '@precast/shared';
+import type { EventDetails } from './scout.js';
 
 export const MOCK = true as const;
 

@@ -21,7 +21,7 @@ import {
   saveProposalDraft,
 } from '@precast/shared';
 import { scoutDb } from '../lib/scout-db';
-import { resolveEventSearch } from '../lib/event-search';
+import { eventSearch } from '../lib/event-search';
 
 /**
  * Scout's tools (Backline flowchart 1). Scout only appends to the events tracker; the
@@ -86,7 +86,7 @@ export const findEventsTool = createTool({
   execute: async ({ runId: id, query }) => {
     const db = await scoutDb();
     if (!(await openRun(id))) return { results: [], reason: 'This run is over.' };
-    const search = resolveEventSearch();
+    const search = eventSearch();
     try {
       const sheet = (await getInputSheet(db)) ?? SAMPLE_INPUT_SHEET;
       const now = new Date();
