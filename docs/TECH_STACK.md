@@ -83,7 +83,7 @@ lives in `src/mastra/` (`index.ts` instance, `agents/`, `tools/`). ESM, no decor
 > Without the key, Scout searches labelled sample events. Chosen 2026-11-20 because
 > Eventbrite retired public event search in 2019, Google's Custom Search JSON API is closed
 > to new customers and ends 2027-01-01, and the AgentBase registry has no web search.
-> SerpApi free plan: 250 searches a month (a run uses about 6). Key is per-team (BYOK).
+> SerpApi free plan: 250 searches a month (a run uses about 4, a who's-there lookup 2). Key is per-team (BYOK). In use since 2026-11-25; also used for Google web search (`engine=google`).
 > **Alternative: SearchApi** (`GET https://www.searchapi.io/api/v1/search?engine=google_events`,
 > key in an `Authorization: Bearer` header) when `SEARCHAPI_API_KEY` is set and
 > `SERPAPI_API_KEY` is not: the same Google Events data in a flatter shape (date as text, no

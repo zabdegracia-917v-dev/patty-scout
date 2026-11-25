@@ -181,4 +181,14 @@ describe('Scout routes', () => {
     expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(502);
     expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'failed', summary: null });
   });
+
+  it('explains a database outage instead of crashing, even when recording the failure fails', async () => {
+    vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
+    vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
+    vi.mocked(runKeywordDiscovery).mockRejectedValue(new Error('getaddrinfo ENOTFOUND db.example'));
+    vi.mocked(finishRun).mockRejectedValue(new Error('getaddrinfo ENOTFOUND db.example'));
+    const res = await startRunRoute(req('/api/runs', 'POST'));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/could not reach its database/);
+  });
 });

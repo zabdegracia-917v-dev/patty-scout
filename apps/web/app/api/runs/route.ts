@@ -78,8 +78,27 @@ export async function POST(request: Request) {
     log.info({ runId: run.id, added: result.added, by: user.id }, 'keyword discovery finished');
     return NextResponse.json({ run: done, keywordsOnly: true });
   } catch (err) {
-    log.error({ runId: run.id, err: (err as Error).message }, 'keyword discovery failed');
-    const done = await finishRun(db, run.id, { status: 'failed', summary: null });
-    return NextResponse.json({ run: done, error: SCOUT_UNAVAILABLE }, { status: 502 });
+    const message = (err as Error).message;
+    log.error({ runId: run.id, err: message }, 'keyword discovery failed');
+    // If the database itself is unreachable, recording the failure fails too; the run is
+    // then closed by startRun's 15-minute clean-up. Either way, answer with a reason.
+    let done = null;
+    try {
+      done = await finishRun(db, run.id, { status: 'failed', summary: null });
+    } catch {
+      // Left for startRun's clean-up.
+    }
+    const offline = /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN/.test(message);
+    return NextResponse.json(
+      {
+        run: done,
+        error: offline
+          ? 'Scout could not reach its database (a network problem on this computer). Check the connection and run discovery again.'
+          : message.startsWith('Web search') || message.startsWith('Google Events')
+            ? message
+            : SCOUT_UNAVAILABLE,
+      },
+      { status: 502 },
+    );
   }
 }
