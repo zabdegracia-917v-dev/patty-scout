@@ -1,7 +1,11 @@
-# Render Blueprint for Scout, independent of AgentBase. Step-by-step: docs/DEPLOY_RENDER.md
+# Render Blueprint for Scout. Step-by-step: docs/DEPLOY_RENDER.md
 #
 #   scout-web     the website (public, https://<name>.onrender.com)
 #   scout-agents  Scout's agent (private: reachable only from scout-web, never the internet)
+#
+# Scout's AI runs on the AgentBase LLM gateway, billed to the company's AgentBase account.
+# Render hosts the two apps; the website calls the agent directly over Render's private
+# network. To use Claude directly instead, add ANTHROPIC_API_KEY to scout-agents (ADR-003).
 #
 # Secrets are never written here: `sync: false` asks for them in the Render dashboard when
 # the Blueprint is first created, and `generateValue` makes Render create a random one.
@@ -25,10 +29,17 @@ services:
       - fromGroup: scout-shared
       - key: DATABASE_URL
         sync: false
-      - key: ANTHROPIC_API_KEY
+      # The AgentBase Application Scout's AI runs through (same values as in your .env).
+      - key: AGENTBASE_URL
         sync: false
-      - key: SCOUT_MODEL
-        value: anthropic/claude-sonnet-5-5
+      - key: AGENTBASE_TOKEN_URL
+        sync: false
+      - key: AGENTBASE_CLIENT_ID
+        sync: false
+      - key: AGENTBASE_CLIENT_SECRET
+        sync: false
+      - key: AGENTBASE_LLM_MODEL
+        sync: false
       - key: SERPAPI_API_KEY
         sync: false
       - key: SEARCHAPI_API_KEY

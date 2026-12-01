@@ -94,8 +94,9 @@ lives in `src/mastra/` (`index.ts` instance, `agents/`, `tools/`). ESM, no decor
 > **Independent mode (Scout, ADR-003).** With `ANTHROPIC_API_KEY` set, Scout's model is
 > Claude through Mastra's built-in Anthropic provider (`@ai-sdk/anthropic`, bundled with
 > `@mastra/core`; model `anthropic/claude-sonnet-5-5` unless `SCOUT_MODEL` says otherwise).
-> Hosting: Render (`render.yaml`, Docker, Singapore; agent as a private service). Database:
-> Neon Postgres. The AgentBase route below is unchanged and used when the key is unset.
+> The key is optional and not used in the Render setup, which keeps the AI on the AgentBase
+> gateway. Hosting: Render (`render.yaml`, Docker, Singapore; agent as a private service);
+> database: the AgentBase-provisioned Postgres.
 
 > The model always comes from the organisation's **AgentBase LLM gateway**
 > (`@ai-sdk/openai-compatible` against `{AGENTBASE_URL}/proxy/llm/<org>/<model-slug>/v1`,

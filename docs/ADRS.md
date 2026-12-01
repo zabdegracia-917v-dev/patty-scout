@@ -169,3 +169,10 @@ its MCP proxy, and hosting through Studio import. Client and event data go direc
 and the search providers. Template updates (`pnpm precast:update`) may conflict around
 `a2a-client.ts`, `auth.ts` and the env schema. Reversible: remove `ANTHROPIC_API_KEY`, unset
 `PRECAST_LOCAL_AGENTS`, set the AgentBase variables.
+
+**Amendment (2026-12-01, same day).** The owner learned that direct Claude API use is billed
+separately from the company's Claude business plan, and chose to keep the AI on **AgentBase** so
+usage stays on the company's account. `render.yaml` therefore gives `scout-agents` the AgentBase
+Application settings instead of `ANTHROPIC_API_KEY`; the database stays on the AgentBase-provisioned
+Postgres (no Neon). Hosting on Render and the direct website-to-agent route are unchanged. Claude
+direct remains available by adding `ANTHROPIC_API_KEY`, billed to whoever owns that key.
