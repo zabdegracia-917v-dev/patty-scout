@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth/api';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { nextCookies } from 'better-auth/next-js';
@@ -82,18 +83,60 @@ function authPool(): Pool {
   return pool;
 }
 
+/**
+ * Pure: the app's public address for sign-in links and cookies. BETTER_AUTH_URL when set;
+ * on Render, the service's own hostname (RENDER_EXTERNAL_HOSTNAME), over https.
+ */
+export function publicBaseUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const explicit = env.BETTER_AUTH_URL?.trim();
+  if (explicit) return explicit;
+  const host = env.RENDER_EXTERNAL_HOSTNAME?.trim();
+  return host ? `https://${host}` : undefined;
+}
+
+/** Pure: the allowed sign-up domains from a comma-separated list ("917ventures.com, x.org"). */
+export function allowedSignupDomains(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean);
+}
+
+/** Pure: whether an email may create an account. No domains configured: anyone may. */
+export function signupAllowed(email: string, domains: string[]): boolean {
+  if (domains.length === 0) return true;
+  const domain = email.trim().toLowerCase().split('@').pop() ?? '';
+  return domains.includes(domain);
+}
+
 function authOptions(): BetterAuthOptions {
   const issuer = read('OIDC_ISSUER_URI');
   const clientId = read('OIDC_CLIENT_ID');
   return {
     secret: read('BETTER_AUTH_SECRET'),
-    baseURL: read('BETTER_AUTH_URL'),
+    baseURL: publicBaseUrl(),
     database: {
       dialect: new PostgresDialect({ pool: authPool() }),
       type: 'postgres',
       schemaName: AUTH_DB_SCHEMA,
     },
     emailAndPassword: { enabled: true },
+    // Who may create an account, checked for every way in (email or OIDC), on the server.
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const domains = allowedSignupDomains(read('SIGNUP_ALLOWED_DOMAINS'));
+            if (!signupAllowed(user.email, domains)) {
+              throw new APIError('FORBIDDEN', {
+                message: `Only ${domains.map((d) => `@${d}`).join(' or ')} email addresses can create an account.`,
+              });
+            }
+            return { data: user };
+          },
+        },
+      },
+    },
     // Explicit so it is on everywhere, not only where NODE_ENV says production:
     // sign-in and sign-up are the endpoints worth guessing at.
     rateLimit: {

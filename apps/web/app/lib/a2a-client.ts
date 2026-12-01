@@ -261,12 +261,25 @@ async function callViaAgentBase(
   return normalize(outcome, 'agentbase', url);
 }
 
+/**
+ * Where the agents app is, for direct calls: MASTRA_INTERNAL_URL when set; otherwise
+ * SCOUT_AGENTS_HOSTPORT (Render's private-network `host:port`, which has no scheme);
+ * otherwise the local default.
+ */
+export function directAgentsBase(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = env.MASTRA_INTERNAL_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const hostport = env.SCOUT_AGENTS_HOSTPORT?.trim();
+  if (hostport) return `http://${hostport}`;
+  return 'http://localhost:47319';
+}
+
 async function callDirect(
   agentId: string,
   text: string,
   options?: CallOptions,
 ): Promise<AgentReply> {
-  const base = process.env.MASTRA_INTERNAL_URL ?? 'http://localhost:47319';
+  const base = directAgentsBase();
   const token = process.env.AGENT_API_TOKEN ?? '';
 
   // Mastra speaks A2A 0.3.0: `message/send` with a Message envelope. The target

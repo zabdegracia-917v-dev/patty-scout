@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { resolveAgentModel } from '../lib/agentbase-model';
+import { resolveScoutModel } from '../lib/scout-model';
 import { scoutTools } from '../tools/scout-tools';
 
 export const SCOUT_AGENT_ID = 'scout';
@@ -86,7 +86,7 @@ export const scoutAgent = new Agent({
   description:
     'Finds upcoming events that match the growth team’s target industries and client profiles, adds them to the events tracker with a relevance score and a case for the spend, and reports each run.',
   instructions: INSTRUCTIONS,
-  model: resolveAgentModel(SCOUT_AGENT_ID),
+  model: resolveScoutModel(SCOUT_AGENT_ID),
   tools: scoutTools,
   defaultOptions: { maxSteps: 20 },
 });

@@ -20,6 +20,7 @@
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
 - **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
 - **Who's there** on each event (on demand): Scout lists the speakers, sponsors and exhibitors the event publishes, target accounts first (input sheet "Companies we want to meet"); while Scout's AI is blocked, a fallback shows the pages found and the target companies they name. `apps/web/app/WhosThere.tsx`, `packages/shared/src/whos-there.ts`, `apps/agents/src/mastra/lib/read-page.ts`.
+- **Independent of AgentBase (in progress):** code and `render.yaml` are ready (Claude direct via `ANTHROPIC_API_KEY`, Render private agent service, sign-up limited to 917ventures.com). Waiting on the owner's Anthropic key, Neon database, GitHub sign-in and Render account — steps in `docs/DEPLOY_RENDER.md`, decision ADR-003.
 - **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi is the automatic backup: any SerpApi call that fails is retried on SearchApi (`withBackup`). This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
@@ -27,9 +28,10 @@
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Once AgentBase credit is back: run discovery end to end, then **Review the last run** on `/playbook` and check the suggestions read well.
-2. `pnpm db:provision` for Scout's own database (also blocked by the credit).
-3. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
+1. When the Anthropic key is in `.env`: `pnpm poc agents`, then check every AI step live (discovery, who's there, playbook review).
+2. When the Neon database exists: copy Scout's data across, switch `DATABASE_URL`, check.
+3. GitHub push (private repo), then the Render Blueprint (docs/DEPLOY_RENDER.md).
+4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
 
 ## 3. Resume prompt (paste into the next agent)
 
@@ -120,6 +122,8 @@ packages/shared/src/keyword-discovery.ts ← discovery without AI (fallback when
 packages/shared/src/whos-there.ts ← who's there: target matching, safe URLs, page text, lookup storage
 apps/web/app/WhosThere.tsx ← the Who's there section on an event
 apps/agents/src/mastra/lib/read-page.ts ← guarded public page reader for Scout
+apps/agents/src/mastra/lib/scout-model.ts ← Claude direct (ANTHROPIC_API_KEY) or the AgentBase gateway
+render.yaml + docs/DEPLOY_RENDER.md ← hosting on Render without AgentBase
 packages/shared/src/         ← env parser (zod, ESM) + Postgres-only DATABASE_URL validation + shared types
 templates/                   ← feed-forward planning docs (PRD, DATA_MODEL, AGENT_SPEC, DESIGN_SYSTEM)
 scripts/bootstrap.mjs        ← new-project bootstrap (rename + set-ports + deps + reset docs + blank git)

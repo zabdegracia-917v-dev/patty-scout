@@ -94,6 +94,7 @@ You MUST update PROGRESS.md when you:
 | D-006 | When Scout does not answer, `POST /api/runs` runs discovery without AI in the web app (shared `runKeywordDiscovery`, same event search); every event is labelled "matched by keywords, not reviewed by Scout", scores capped at 80, spend not assessed          | 2026-11-25 | Lets the local demo run while AgentBase credit is below zero; no agent involved, so the A2A-only rule is untouched        |
 | D-007 | Scout uses AgentBase Studio's look: APC theme Kowloon, its fonts loaded with next/font                                                                                                                                                                          | 2026-11-25 | The person found the Nova look generic; brand fonts had never loaded (system font fallback)                               |
 | D-008 | "Who's there" lists only what events publish (speakers, sponsors, exhibitors, organizers, partners), never attendee lists or LinkedIn; on demand per event (≤2 searches, ≤3 page reads); target accounts matched in code from the input sheet, not by the model | 2026-11-25 | Attendee lists are not public; the search allowance is small; matching must be dependable                                 |
+| D-009 | Scout can run independent of AgentBase: Claude Sonnet 5.5 direct (Anthropic key), Render (private agent service), Neon Postgres, sign-up limited to 917ventures.com — see ADR-003                                                                               | 2026-12-01 | Owner's decision; AgentBase credit blocked since 2026-11-20                                                               |
 
 ---
 
@@ -106,6 +107,7 @@ You MUST update PROGRESS.md when you:
 | B-3 | Shares Envoy's database (`sales_agent_outreach_c94a9367`), in its own `patty_scout_*` schemas                                                                                                                                 | Coupled to a database the Envoy owner may change | `pnpm db:provision` once B-1 is fixed                                                  |
 | B-4 | Live check of Scout writing a review (L1) waits on B-1; approve/restore were checked live with a script standing in for Scout                                                                                                 | Review wording unproven                          | Run "Review the last run" once credit is back                                          |
 | B-6 | Scout's AI version of "Who's there" (reading pages, naming speakers/sponsors) is untested live until AgentBase credit is back (B-1); the page reader checks DNS before fetching but not again at connect time (DNS rebinding) | Fallback only for now                            | Live check once credit is back; pin the resolved address if this goes beyond local use |
+| B-7 | Going independent needs accounts only the owner can create: Anthropic API key, Neon database, GitHub sign-in (`gh auth login`), Render                                                                                        | Not deployed yet                                 | Follow docs/DEPLOY_RENDER.md                                                           |
 
 ---
 
@@ -131,6 +133,9 @@ You MUST update PROGRESS.md when you:
 
 ## 8. Session Log
 
+<auto-journal: 2026-12-01 03:17:17 — file edit>
+
+<auto-journal: 2026-12-01 03:16:44 — file edit>
 <auto-journal: 2026-11-25 05:45:25 — file edit>
 
 <auto-journal: 2026-11-25 05:44:44 — file edit>
@@ -155,6 +160,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-12-01 · Claude Code · Independent of AgentBase (code + Render setup) ·** The owner chose to make Scout usable by colleagues without AgentBase: Claude, Render, company emails only. Code: `apps/agents/src/mastra/lib/scout-model.ts` (with `ANTHROPIC_API_KEY`, Scout runs on Mastra's built-in Anthropic provider, `SCOUT_MODEL` default `anthropic/claude-sonnet-5-5`; without, AgentBase as before); `apps/web/app/lib/auth.ts` (`SIGNUP_ALLOWED_DOMAINS` enforced in a Better Auth `databaseHooks.user.create.before` for every sign-up path; public address from `BETTER_AUTH_URL` or Render's `RENDER_EXTERNAL_HOSTNAME`); `apps/web/app/lib/a2a-client.ts` (`directAgentsBase`: `MASTRA_INTERNAL_URL` or Render's scheme-less `SCOUT_AGENTS_HOSTPORT`). `render.yaml`: `scout-agents` private service + `scout-web` web service, Singapore, `0.5c-512mb`, shared generated `AGENT_API_TOKEN`, generated `BETTER_AUTH_SECRET`, secrets as `sync: false` (format checked against Render's Blueprint spec). Guide `docs/DEPLOY_RENDER.md`; decision ADR-003. **Verified:** verify:poc ✓, lint ✓, unit 662 ✓ (+7: sign-up domains, addresses, model choice). **Not done (needs the owner's accounts):** Anthropic key, Neon database + data copy, GitHub push, Render deploy (B-7).
 
 - **2026-11-25 · Claude Code · SearchApi as automatic backup ·** The person has both keys and wants SerpApi first, SearchApi as backup. Added `withBackup` in `packages/shared/src/event-search.ts`: when both keys are set, each call (event search and web search) goes to SerpApi; if it fails (used up, refused, no answer), the same call goes to SearchApi; an empty answer is not a failure; `provider` reports whoever answered, so runs and events record the real source; both failing names both errors. The failover is logged as a warning in each app. **Verified:** verify:poc ✓, lint ✓, unit 655 ✓ (+5 failover). Not exercised live (SerpApi has not failed).
 

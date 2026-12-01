@@ -143,3 +143,29 @@ where it runs — point `DATABASE_URL` at a managed instance.
   after upgrading. That is intentional and the error explains the fix; the
   migration is recorded in [MIGRATIONS.md](MIGRATIONS.md).
 - Neutral: Redis is unaffected — `REDIS_URL` stays remote/managed-only.
+
+---
+
+## ADR-003: Scout can run without AgentBase (Claude direct, Render, Neon)
+
+**Date:** 2026-12-01 · **Status:** Accepted (by the project owner)
+
+**Context.** AgentBase's organisation credit has been below zero since 2026-11-20, so every
+model call through its gateway fails (HTTP 402) and Scout's AI steps cannot run or be checked.
+The owner wants Scout usable by colleagues without depending on AgentBase. The Precast
+template states there is no deployment mode without AgentBase (CLAUDE.md §4.1).
+
+**Decision.** Keep the AgentBase route intact and add an independent one, chosen by settings:
+
+- **AI:** with `ANTHROPIC_API_KEY` set, Scout uses Claude directly through Mastra's built-in
+  Anthropic provider (`SCOUT_MODEL`, default `anthropic/claude-sonnet-5-5`, the owner's choice).
+- **Web → agent:** the existing direct A2A route (`PRECAST_LOCAL_AGENTS=1`), protected by
+  `AGENT_API_TOKEN`; on Render the agent is a private service on the private network.
+- **Hosting:** Render (`render.yaml`), Singapore. **Database:** Neon Postgres, Singapore.
+- **Access:** sign-up limited to `SIGNUP_ALLOWED_DOMAINS` (917ventures.com), enforced server-side.
+
+**Consequences.** Given up while independent: AgentBase's model governance, metering and audit,
+its MCP proxy, and hosting through Studio import. Client and event data go directly to Anthropic
+and the search providers. Template updates (`pnpm precast:update`) may conflict around
+`a2a-client.ts`, `auth.ts` and the env schema. Reversible: remove `ANTHROPIC_API_KEY`, unset
+`PRECAST_LOCAL_AGENTS`, set the AgentBase variables.

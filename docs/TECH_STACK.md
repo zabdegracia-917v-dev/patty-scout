@@ -91,6 +91,12 @@ lives in `src/mastra/` (`index.ts` instance, `agents/`, `tools/`). ESM, no decor
 > SerpApi's phone verification was not working. Since 2026-11 Google Events returns nothing
 > for narrow searches ("tech events in …"), so Scout searches broadly and filters itself.
 
+> **Independent mode (Scout, ADR-003).** With `ANTHROPIC_API_KEY` set, Scout's model is
+> Claude through Mastra's built-in Anthropic provider (`@ai-sdk/anthropic`, bundled with
+> `@mastra/core`; model `anthropic/claude-sonnet-5-5` unless `SCOUT_MODEL` says otherwise).
+> Hosting: Render (`render.yaml`, Docker, Singapore; agent as a private service). Database:
+> Neon Postgres. The AgentBase route below is unchanged and used when the key is unset.
+
 > The model always comes from the organisation's **AgentBase LLM gateway**
 > (`@ai-sdk/openai-compatible` against `{AGENTBASE_URL}/proxy/llm/<org>/<model-slug>/v1`,
 > the route derived from `AGENTBASE_LLM_MODEL` and the Application's

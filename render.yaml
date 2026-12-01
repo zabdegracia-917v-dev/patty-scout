@@ -1,0 +1,67 @@
+# Render Blueprint for Scout, independent of AgentBase. Step-by-step: docs/DEPLOY_RENDER.md
+#
+#   scout-web     the website (public, https://<name>.onrender.com)
+#   scout-agents  Scout's agent (private: reachable only from scout-web, never the internet)
+#
+# Secrets are never written here: `sync: false` asks for them in the Render dashboard when
+# the Blueprint is first created, and `generateValue` makes Render create a random one.
+
+envVarGroups:
+  - name: scout-shared
+    envVars:
+      # The token the website uses to call the agent. The agent refuses to start without it.
+      - key: AGENT_API_TOKEN
+        generateValue: true
+
+services:
+  - type: pserv
+    name: scout-agents
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./apps/agents/Dockerfile
+    dockerContext: .
+    envVars:
+      - fromGroup: scout-shared
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: SCOUT_MODEL
+        value: anthropic/claude-sonnet-5-5
+      - key: SERPAPI_API_KEY
+        sync: false
+      - key: SEARCHAPI_API_KEY
+        sync: false
+
+  - type: web
+    name: scout-web
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: scout-shared
+      - key: PORT
+        value: '47320'
+      # Call Scout's agent directly over Render's private network, not through AgentBase.
+      - key: PRECAST_LOCAL_AGENTS
+        value: '1'
+      - key: SCOUT_AGENTS_HOSTPORT
+        fromService:
+          type: pserv
+          name: scout-agents
+          property: hostport
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: SIGNUP_ALLOWED_DOMAINS
+        value: 917ventures.com
+      - key: DATABASE_URL
+        sync: false
+      # The website also searches (discovery and "Who's there" when Scout's AI does not answer).
+      - key: SERPAPI_API_KEY
+        sync: false
+      - key: SEARCHAPI_API_KEY
+        sync: false
