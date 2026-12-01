@@ -172,8 +172,6 @@ export const EnvSchema = z.object({
   // Comma-separated email domains allowed to create an account (e.g. 917ventures.com).
   // Empty: anyone who can reach the app can sign up (fine on your own computer only).
   SIGNUP_ALLOWED_DOMAINS: z.string().optional(),
-  // On Render: the agents service's private `host:port` (no scheme), for direct calls.
-  SCOUT_AGENTS_HOSTPORT: z.string().optional(),
 
   // ── Logging ──────────────────────────────────────────────────────────────
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

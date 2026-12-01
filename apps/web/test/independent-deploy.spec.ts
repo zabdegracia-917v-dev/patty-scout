@@ -19,24 +19,15 @@ describe('who may create an account', () => {
     expect(signupAllowed('reviewer@outreach.test', allowedSignupDomains(''))).toBe(true));
 });
 
-describe('addresses on Render', () => {
-  it('builds the public address from Render’s hostname unless one is set', () => {
-    expect(publicBaseUrl({ RENDER_EXTERNAL_HOSTNAME: 'scout-web.onrender.com' } as never)).toBe(
-      'https://scout-web.onrender.com',
+describe('addresses', () => {
+  it('uses BETTER_AUTH_URL as the public address when set', () => {
+    expect(publicBaseUrl({ BETTER_AUTH_URL: 'https://scout.example' } as never)).toBe(
+      'https://scout.example',
     );
-    expect(
-      publicBaseUrl({
-        BETTER_AUTH_URL: 'https://scout.example',
-        RENDER_EXTERNAL_HOSTNAME: 'scout-web.onrender.com',
-      } as never),
-    ).toBe('https://scout.example');
     expect(publicBaseUrl({} as never)).toBeUndefined();
   });
 
-  it('reaches the agent by its private host:port, or the local default', () => {
-    expect(directAgentsBase({ SCOUT_AGENTS_HOSTPORT: 'scout-agents:47319' } as never)).toBe(
-      'http://scout-agents:47319',
-    );
+  it('reaches a directly-called agent at MASTRA_INTERNAL_URL, or the local default', () => {
     expect(directAgentsBase({ MASTRA_INTERNAL_URL: 'http://127.0.0.1:47319/' } as never)).toBe(
       'http://127.0.0.1:47319',
     );

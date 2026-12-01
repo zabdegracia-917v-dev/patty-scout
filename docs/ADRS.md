@@ -183,3 +183,9 @@ agents were removed so the import registered Scout directly rather than the crew
 The project's Application is subscribed to the listing and the website calls Scout through the
 AgentBase proxy (`PRECAST_LOCAL_AGENTS=0`). Render hosts **only the website**; the private
 agent service is dropped from `render.yaml`.
+
+**Amendment 3 (2026-12-01).** The owner decided not to use Render. `render.yaml`, its guard
+test and the Render guide are removed, along with the Render-only code paths
+(`SCOUT_AGENTS_HOSTPORT`, the `RENDER_EXTERNAL_HOSTNAME` fallback). What stays: the agent on
+AgentBase reached through the proxy, the AgentBase gateway for the AI, `SIGNUP_ALLOWED_DOMAINS`
+and the optional direct-Claude switch. The website runs locally until a hosting choice is made.

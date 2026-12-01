@@ -83,15 +83,9 @@ function authPool(): Pool {
   return pool;
 }
 
-/**
- * Pure: the app's public address for sign-in links and cookies. BETTER_AUTH_URL when set;
- * on Render, the service's own hostname (RENDER_EXTERNAL_HOSTNAME), over https.
- */
+/** Pure: the app's public address for sign-in links and cookies (BETTER_AUTH_URL). */
 export function publicBaseUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const explicit = env.BETTER_AUTH_URL?.trim();
-  if (explicit) return explicit;
-  const host = env.RENDER_EXTERNAL_HOSTNAME?.trim();
-  return host ? `https://${host}` : undefined;
+  return env.BETTER_AUTH_URL?.trim() || undefined;
 }
 
 /** Pure: the allowed sign-up domains from a comma-separated list ("917ventures.com, x.org"). */
