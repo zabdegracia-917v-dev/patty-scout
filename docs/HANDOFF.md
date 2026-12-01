@@ -24,7 +24,7 @@
 - **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi is the automatic backup: any SerpApi call that fails is retried on SearchApi (`withBackup`). This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
-- Placeholder `example-agent` / `summary-agent` are still in the crew. `precast.lock.json` still names the origin project (never hand-edited).
+- **AgentBase import:** the repo is imported in Studio (`patty-scout-05ef7d9a`); Scout is now the crew's only agent so the next redeploy registers it flat as `scout`. Then subscribe the Application to the listing and set `PRECAST_LOCAL_AGENTS=0` (website through the AgentBase proxy). `precast.lock.json` still names the origin project (never hand-edited).
 
 ## 2. Next task (overwrite on each handoff)
 

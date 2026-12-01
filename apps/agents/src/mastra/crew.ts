@@ -1,6 +1,4 @@
-import { exampleAgent } from './agents/example-agent';
 import { scoutAgent } from './agents/scout';
-import { summaryAgent } from './agents/summary-agent';
 import { defineCrew } from './lib/crew';
 
 /**
@@ -18,12 +16,12 @@ import { defineCrew } from './lib/crew';
  * stays independently invocable. With a single member the orchestrator collapses
  * to that member (no routing hop) — it activates at 2+ members.
  *
- * `exampleAgent` and `summaryAgent` are neutral placeholders. Replace them with
- * your project's real agents (designed from templates/AGENT_SPEC.md) — the crew
- * and everything downstream update automatically from this list.
+ * Scout is the only agent, so the orchestrator stays dormant and AgentBase imports
+ * Scout flat: its registry card is named `scout`, which is what the website calls.
+ * (The template's placeholder agents were removed on 2026-12-01 for that reason.)
  */
 export const crew = defineCrew({
-  members: [scoutAgent, exampleAgent, summaryAgent],
+  members: [scoutAgent],
 });
 
 export { crewAgents } from './lib/crew';

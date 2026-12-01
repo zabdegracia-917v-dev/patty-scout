@@ -78,7 +78,7 @@ You MUST update PROGRESS.md when you:
 - [~] Real event search: built (Google Events via SerpApi or SearchApi, optional module, sample fallback); waiting on a search key (B-5) and AgentBase credit (B-1) for a live run
 - [ ] Hand-off of picked events to outreach (flowchart 2)
 - [x] Learning loop (built; live review waits on AgentBase credit, B-1): Scout reviews a run, growth lead approves or asks for a revision, versioned playbook with restore
-- [ ] Remove placeholder `example-agent` / `summary-agent` from the crew
+- [x] Remove placeholder `example-agent` / `summary-agent` from the crew (2026-12-01, so AgentBase imports Scout flat)
 
 ---
 
@@ -161,6 +161,8 @@ You MUST update PROGRESS.md when you:
 <auto-journal: 2026-11-12 01:29:41 — file edit>
 <auto-journal: 2026-11-11 07:35:28 — file edit>
 <!-- Newest first. The progress-stamp hook appends <auto-journal> markers here. -->
+
+- **2026-12-01 · Claude Code · Imported on AgentBase; Scout made the only agent ·** The owner asked to switch the website to the AgentBase-hosted agent (`PRECAST_LOCAL_AGENTS=0`). First check found no Scout on AgentBase; after the owner imported the GitHub repo in Studio, the registry lists `patty-scout-05ef7d9a` (listing `e44a52dc-…`), but its card is named `crew-orchestrator` (skill `chat`): with three crew members the import registered the coordinator, while the website calls `scout`. Removed the template's placeholder agents (`example-agent`, `summary-agent`, `example-tool`); the crew is Scout alone, so the orchestrator is dormant and AgentBase imports Scout flat. Locally `/api/agents` now serves only `scout`, card name `scout`. **Not switched yet:** `PRECAST_LOCAL_AGENTS` stays `1` until the owner redeploys in Studio, the Application is subscribed to the new listing and the card reads `scout` (deploy skill rule). **Verified:** verify:poc ✓, lint ✓, unit 666 ✓.
 
 - **2026-12-01 · Claude Code · Render with AgentBase AI ·** The owner learned direct Claude API use bills separately from the company's Claude plan and chose: AI on AgentBase (company tab), hosting on Render. `render.yaml`: `scout-agents` now takes the five AgentBase Application settings (`sync: false`) instead of `ANTHROPIC_API_KEY`; database stays on the AgentBase-provisioned Postgres (no Neon). New guard `apps/web/test/render-blueprint.spec.ts` (agent private and on AgentBase, direct call with shared generated token, sign-up limited, no secret values in the file). Guide rewritten, ADR-003 amended. GitHub is not signed in on this Mac.
 
