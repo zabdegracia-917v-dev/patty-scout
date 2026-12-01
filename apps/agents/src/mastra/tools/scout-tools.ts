@@ -13,6 +13,8 @@ import {
   recordFailure,
   recordSeen,
   saveSearches,
+  listUnreviewedEvents,
+  saveScoutReview,
   MAX_LOOKUP_PAGES,
   MAX_LOOKUP_SEARCHES,
   PRESENCE_KINDS,
@@ -418,12 +420,89 @@ export const saveWhosThereTool = createTool({
   },
 });
 
+export const listUnreviewedEventsTool = createTool({
+  id: 'list_unreviewed_events',
+  description:
+    'Upcoming events already on the tracker that were only matched by keywords (no assessment from you yet), ' +
+    'up to 15 per run, soonest first, with how many more remain. Review each with save_event_reviews. ' +
+    'Events you have already assessed never appear here.',
+  inputSchema: z.object({ runId }),
+  execute: async ({ runId: id }) => {
+    const db = await scoutDb();
+    if (!(await openRun(id))) return { events: [], reason: 'This run is over.' };
+    const { events, remaining } = await listUnreviewedEvents(db, new Date());
+    return {
+      remaining,
+      events: events.map((e) => ({
+        eventId: e.id,
+        name: e.name,
+        startsOn: e.startsOn,
+        endsOn: e.endsOn,
+        city: e.city,
+        format: e.format,
+        organizer: e.organizer,
+        ticketCost: e.ticketCost,
+        description: e.description,
+        link: e.url,
+        keywordGuess: { eventType: e.eventType, industries: e.industries },
+      })),
+    };
+  },
+});
+
+export const saveEventReviewsTool = createTool({
+  id: 'save_event_reviews',
+  description:
+    'Save your review of events from list_unreviewed_events: eventType, industries, score (0–100 fit), why ' +
+    '(tied to the client profiles) and spendCase, judged exactly as for new events. Score honestly: a poor fit ' +
+    'gets a low score; it stays on the tracker. Only your assessment changes, never the event details or the ' +
+    "team's ratings and decisions.",
+  inputSchema: z.object({
+    runId,
+    reviews: z
+      .array(
+        z.object({
+          eventId: z.string().uuid(),
+          eventType: z.string().min(2).max(40),
+          industries: z.array(z.string().min(2).max(60)).min(1).max(6),
+          score: z.number().min(0).max(100),
+          why: z.string().min(5).max(600),
+          spendCase: z.string().min(5).max(800),
+        }),
+      )
+      .min(1)
+      .max(15),
+  }),
+  execute: async ({ runId: id, reviews }) => {
+    const db = await scoutDb();
+    if (!(await openRun(id))) return { saved: 0, reason: 'This run is over.' };
+    let saved = 0;
+    const skipped: string[] = [];
+    for (const { eventId, ...review } of reviews) {
+      if (
+        await saveScoutReview(db, id, eventId, {
+          ...review,
+          eventType: review.eventType.trim(),
+          industries: review.industries.map((i) => i.trim()),
+        })
+      ) {
+        saved += 1;
+      } else {
+        skipped.push(eventId);
+      }
+    }
+    return { saved, skippedAlreadyReviewedOrUnknown: skipped };
+  },
+});
+
 export const scoutTools = {
   getInputSheetTool,
   getPastRelevanceTool,
   saveSearchesTool,
   findEventsTool,
   addEventsTool,
+  listUnreviewedEventsTool,
+  saveEventReviewsTool,
   getPlaybookTool,
   getRunForReviewTool,
   saveProposalTool,

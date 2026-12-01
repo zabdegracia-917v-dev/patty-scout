@@ -88,6 +88,7 @@ function RunReport({ run }: { run: DiscoveryRun }) {
         <Text type="supporting" size="sm">
           {' '}
           · {run.searches.length} searches · {run.found} found · {run.added} added ·{' '}
+          {run.reviewed ? `${run.reviewed} earlier reviewed · ` : ''}
           {run.duplicates} duplicates skipped · {run.failures.length} failed
         </Text>
       </summary>
@@ -210,7 +211,7 @@ export function EventsTracker() {
         : res.ok && d.run
           ? {
               ok: true,
-              text: `Run finished: ${d.run.added} new event${d.run.added === 1 ? '' : 's'} added, ${d.run.duplicates} duplicate${d.run.duplicates === 1 ? '' : 's'} skipped.`,
+              text: `Run finished: ${d.run.added} new event${d.run.added === 1 ? '' : 's'} added${d.run.reviewed ? `, ${d.run.reviewed} earlier event${d.run.reviewed === 1 ? '' : 's'} reviewed by Scout` : ''}, ${d.run.duplicates} duplicate${d.run.duplicates === 1 ? '' : 's'} skipped.`,
             }
           : { ok: false, text: d.error ?? 'The run failed.' },
     );

@@ -28,10 +28,12 @@
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Decide where the website should be hosted for the team (Render was dropped); until then it runs locally.
-2. When AgentBase credit is back: check every AI step live (discovery, who's there, playbook review), then `pnpm db:provision` for Scout's own database.
-3. Close the page reader's DNS re-resolution gap before inviting the team.
-4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
+1. Owner clicks **Pull latest & redeploy** in Studio so the hosted Scout gets the review step; then run discovery and check earlier keyword-matched events get Scout's review.
+2. Investigate the hosted agent's search timeouts (3 of 6 searches timed out on both SerpApi and SearchApi on 2026-12-01; AgentBase Telemetry → Logs).
+3. Decide where the website should be hosted for the team (Render was dropped); until then it runs locally.
+4. When AgentBase credit is back: check every AI step live (discovery, who's there, playbook review), then `pnpm db:provision` for Scout's own database.
+5. Close the page reader's DNS re-resolution gap before inviting the team.
+6. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
 
 ## 3. Resume prompt (paste into the next agent)
 

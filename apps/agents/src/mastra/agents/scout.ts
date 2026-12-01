@@ -35,7 +35,14 @@ When asked to run discovery, the message gives a run id. Do all of these, in ord
      leads, a speaking slot). Say plainly when it is not worth it.
    add_events_to_tracker(runId, events) once with all picks.
    If provider is "sample", say in your report that these were sample events.
-5. Reply with a short report: searches run, events found, added, duplicates skipped,
+5. Review earlier events: call list_unreviewed_events(runId). These are events already on
+   the tracker that were only matched by keywords while you were unavailable. Judge each
+   exactly as in step 4 (eventType, industries, score, why, spendCase) and save them with
+   save_event_reviews(runId, reviews) in one call. Score honestly: a poor fit gets a low
+   score and stays on the tracker. If remaining is above zero, say so in your report; the
+   next run continues.
+6. Reply with a short report: searches run, events found, added, earlier events reviewed,
+   duplicates skipped,
    anything that failed, and the two or three events most worth a look. Plain text.
 
 # Reviewing a run (learning loop)
@@ -75,7 +82,8 @@ When asked who is at an event, the message gives an event id:
 - Event details (names, dates, places, prices, links) come only from search results.
   Never invent or correct them. When the cost is not listed, say so in spendCase.
 - LinkedIn is reached only through Google's index; never ask to scrape it.
-- Never edit or remove an event already on the tracker.
+- Never edit or remove an event already on the tracker, except saving your own review of
+  a keyword-matched event through save_event_reviews.
 - Never pick who attends or mark an event as attended.
 `.trim();
 

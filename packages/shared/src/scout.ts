@@ -121,6 +121,8 @@ export interface DiscoveryRun {
   found: number;
   added: number;
   duplicates: number;
+  /** Earlier keyword-matched events Scout reviewed during this run. */
+  reviewed: number;
   failures: RunFailure[];
   summary: string | null;
 }
@@ -354,6 +356,7 @@ export async function ensureScoutTables(db: Queryable): Promise<void> {
   );
   await db.query(`ALTER TABLE ${R}
     ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'ai',
+    ADD COLUMN IF NOT EXISTS reviewed int NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS provider text,
     ADD COLUMN IF NOT EXISTS results jsonb NOT NULL DEFAULT '{}'::jsonb`);
   await ensurePlaybookTables(db);
@@ -408,6 +411,7 @@ interface RunRow {
   summary: string | null;
   provider?: EventSearchProvider | null;
   mode?: RunMode;
+  reviewed?: number;
 }
 
 function toRun(r: RunRow): DiscoveryRun {
@@ -423,6 +427,7 @@ function toRun(r: RunRow): DiscoveryRun {
     found: (r.seen ?? []).length,
     added: r.added,
     duplicates: r.duplicates,
+    reviewed: r.reviewed ?? 0,
     failures: r.failures ?? [],
     summary: r.summary,
   };
@@ -672,6 +677,68 @@ export async function listEvents(db: Queryable): Promise<TrackedEvent[]> {
     `SELECT * FROM ${E} ORDER BY starts_on, created_at LIMIT 500`,
   );
   return rows.map(toEvent);
+}
+
+/** Most earlier events Scout reviews in one run, so a run stays quick and cheap. */
+export const MAX_REVIEWS_PER_RUN = 15;
+
+/**
+ * Upcoming events with only a keyword match (no assessment from Scout yet), soonest first.
+ * Events Scout has already assessed are never offered again.
+ */
+export async function listUnreviewedEvents(
+  db: Queryable,
+  now: Date,
+  limit = MAX_REVIEWS_PER_RUN,
+): Promise<{ events: TrackedEvent[]; remaining: number }> {
+  const today = now.toISOString().slice(0, 10);
+  const { rows } = await db.query<EventRow>(
+    `SELECT * FROM ${E} WHERE assessed_by = 'keywords' AND starts_on >= $1
+     ORDER BY starts_on, created_at LIMIT $2`,
+    [today, limit],
+  );
+  const { rows: count } = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM ${E} WHERE assessed_by = 'keywords' AND starts_on >= $1`,
+    [today],
+  );
+  return { events: rows.map(toEvent), remaining: Math.max(0, (count[0]?.n ?? 0) - rows.length) };
+}
+
+export interface ScoutReview {
+  eventType: string;
+  industries: string[];
+  score: number;
+  why: string;
+  spendCase: string;
+}
+
+/**
+ * Save Scout's review of a keyword-matched event and count it on the run. Only Scout's own
+ * fields change (score, why, spend case, type, industries); the event's details and the
+ * team's rating, decision and attendees are untouched. False if Scout already assessed it.
+ */
+export async function saveScoutReview(
+  db: Queryable,
+  runId: string,
+  eventId: string,
+  review: ScoutReview,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE ${E} SET assessed_by = 'scout', score = $2, why = $3, spend_case = $4,
+       event_type = $5, industries = $6
+     WHERE id = $1 AND assessed_by = 'keywords' RETURNING id`,
+    [
+      eventId,
+      Math.max(0, Math.min(100, Math.round(review.score))),
+      review.why,
+      review.spendCase,
+      review.eventType,
+      review.industries,
+    ],
+  );
+  if (rows.length === 0) return false;
+  await db.query(`UPDATE ${R} SET reviewed = reviewed + 1 WHERE id = $1`, [runId]);
+  return true;
 }
 
 export async function getEvent(db: Queryable, id: string): Promise<TrackedEvent | null> {
