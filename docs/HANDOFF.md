@@ -20,15 +20,15 @@
 - Unit 589 ✓, lint ✓, E2E 22/22 ✓. Run `pnpm poc web` before `pnpm test:e2e` (it reuses the running web server).
 - **Learning loop built:** `/playbook` (`apps/web/app/Playbook.tsx`, routes under `apps/web/app/api/playbook/`). Scout reviews a run and proposes rule changes; a team member approves (new version), rejects, or asks for a revision; any version can be restored. Runs follow the current playbook (`get_playbook`). Scout writing a real review is unverified until AgentBase credit is back.
 - **Who's there** on each event (on demand): Scout lists the speakers, sponsors and exhibitors the event publishes, target accounts first (input sheet "Companies we want to meet"); while Scout's AI is blocked, a fallback shows the pages found and the target companies they name. `apps/web/app/WhosThere.tsx`, `packages/shared/src/whos-there.ts`, `apps/agents/src/mastra/lib/read-page.ts`.
-- **Going live on Render (in progress):** `render.yaml` hosts the website publicly and the agent privately; AI stays on the AgentBase gateway (company-billed), database on the AgentBase-provisioned Postgres, sign-up limited to 917ventures.com. Waiting on the owner's GitHub sign-in and Render account (`docs/DEPLOY_RENDER.md`, ADR-003 + amendment). Claude direct remains optional (`ANTHROPIC_API_KEY`).
+- **Going live on Render (in progress):** website only; owner creates the Blueprint (`docs/DEPLOY_RENDER.md`).
 - **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi is the automatic backup: any SerpApi call that fails is retried on SearchApi (`withBackup`). This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
-- **AgentBase import:** the repo is imported in Studio (`patty-scout-05ef7d9a`); Scout is now the crew's only agent so the next redeploy registers it flat as `scout`. Then subscribe the Application to the listing and set `PRECAST_LOCAL_AGENTS=0` (website through the AgentBase proxy). `precast.lock.json` still names the origin project (never hand-edited).
+- **Hosted on AgentBase:** `patty-scout-a4888d78` (card `scout`), Application subscribed, `PRECAST_LOCAL_AGENTS=0` — the website reaches Scout through the AgentBase proxy; AgentBase answers 402 until the credit is topped up. Search keys still to be added to the agent's Variables namespace. Render hosts only the website (`render.yaml`).
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Owner runs `gh auth login`; push to a private repo; owner creates the Render Blueprint and enters the `sync: false` values; check the live site (keyword fallbacks until AgentBase credit is back).
+1. Owner adds `SERPAPI_API_KEY`/`SEARCHAPI_API_KEY` to the AgentBase namespace and redeploys; owner creates the Render Blueprint (website only); check the live site (keyword fallbacks until AgentBase credit is back).
 2. When AgentBase credit is back: check every AI step live (discovery, who's there, playbook review), then `pnpm db:provision` for Scout's own database.
 3. Close the page reader's DNS re-resolution gap before inviting the team.
 4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).

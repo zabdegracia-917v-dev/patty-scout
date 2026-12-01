@@ -176,3 +176,10 @@ usage stays on the company's account. `render.yaml` therefore gives `scout-agent
 Application settings instead of `ANTHROPIC_API_KEY`; the database stays on the AgentBase-provisioned
 Postgres (no Neon). Hosting on Render and the direct website-to-agent route are unchanged. Claude
 direct remains available by adding `ANTHROPIC_API_KEY`, billed to whoever owns that key.
+
+**Amendment 2 (2026-12-01).** The owner imported the repository into AgentBase Studio, so
+AgentBase now hosts Scout's agent (`patty-scout-a4888d78`, card `scout`, after the placeholder
+agents were removed so the import registered Scout directly rather than the crew coordinator).
+The project's Application is subscribed to the listing and the website calls Scout through the
+AgentBase proxy (`PRECAST_LOCAL_AGENTS=0`). Render hosts **only the website**; the private
+agent service is dropped from `render.yaml`.
