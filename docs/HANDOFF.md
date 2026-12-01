@@ -24,11 +24,11 @@
 - **Search:** SerpApi is the active source since 2026-11-25 (`SERPAPI_API_KEY`, 250 free searches a month); SearchApi is the automatic backup: any SerpApi call that fails is retried on SearchApi (`withBackup`). This Mac has had brief DNS drops reaching the database; runs then fail with a plain message.
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
-- **Hosted on AgentBase:** `patty-scout-a4888d78` (card `scout`), Application subscribed, `PRECAST_LOCAL_AGENTS=0` — the website reaches Scout through the AgentBase proxy; AgentBase answers 402 until the credit is topped up. Search keys still to be added to the agent's Variables namespace. Render hosts only the website (`render.yaml`).
+- **Hosted on AgentBase:** `patty-scout-a4888d78` (card `scout`), Application subscribed, `PRECAST_LOCAL_AGENTS=0` — the website reaches Scout through the AgentBase proxy; AgentBase answers 402 until the credit is topped up. Search keys are in its Variables namespace (2026-12-01). Render hosts only the website (`render.yaml`).
 
 ## 2. Next task (overwrite on each handoff)
 
-1. Owner adds `SERPAPI_API_KEY`/`SEARCHAPI_API_KEY` to the AgentBase namespace and redeploys; owner creates the Render Blueprint (website only); check the live site (keyword fallbacks until AgentBase credit is back).
+1. Owner creates the Render Blueprint (website only); check the live site (keyword fallbacks until AgentBase credit is back).
 2. When AgentBase credit is back: check every AI step live (discovery, who's there, playbook review), then `pnpm db:provision` for Scout's own database.
 3. Close the page reader's DNS re-resolution gap before inviting the team.
 4. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
