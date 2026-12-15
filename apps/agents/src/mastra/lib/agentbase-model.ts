@@ -1,5 +1,6 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
+import { attachChain } from './request-context';
 
 /**
  * ABIMP-LLM — lets the org admin choose which LLM (and key) an IMPORTED
@@ -384,6 +385,7 @@ export function resolveAgentModel(agentId: string): LanguageModelV4 {
         const token = await getAgentBaseToken(agentId);
         const headers = new Headers(init?.headers);
         headers.set('authorization', `Bearer ${token}`);
+        attachChain(headers, url, base);
         return fetch(url, { ...init, headers });
       },
     });

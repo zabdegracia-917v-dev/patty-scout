@@ -31,9 +31,18 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 /** The header AgentBase sets, lowercased — matches `proxy.service.ts`. */
 export const ON_BEHALF_OF_HEADER = 'x-agentbase-on-behalf-of';
 
+/**
+ * The payer context AgentBase sends with each request. A hosted agent must forward it on every
+ * call it makes back to AgentBase, or the model gateway refuses the call with
+ * `402 hosted_model_payer_required` before it is dispatched.
+ */
+export const CHAIN_HEADER = "x-agentbase-chain";
+
 export interface RequestContext {
   /** The end-user subject this turn acts for, e.g. `U03A8NAEH39`. */
   onBehalfOf?: string;
+  /** The inbound `x-agentbase-chain` payer context, forwarded on model calls. */
+  chain?: string;
   /**
    * The card `show_card` drew during this turn, as A2UI messages, waiting for the A2UI middleware
    * to attach it to the reply. Set by the tool, taken once by the middleware.
@@ -126,4 +135,28 @@ export function attachOnBehalfOf(
   }
 
   if (subject) headers.set(ON_BEHALF_OF_HEADER, subject);
+}
+
+/** The payer context for the current turn, or `undefined` outside one. */
+export function currentChain(): string | undefined {
+  return storage.getStore()?.chain;
+}
+
+/**
+ * Add the inbound payer context to `headers`, but only for a request going to the AgentBase
+ * gateway at `base`. Same origin rule as `attachOnBehalfOf`: a third party never receives it.
+ */
+export function attachChain(
+  headers: Headers,
+  url: string,
+  base: string | undefined,
+  chain: string | undefined = currentChain(),
+): void {
+  if (!base || !chain) return;
+  try {
+    if (new URL(url).origin !== new URL(base).origin) return;
+  } catch {
+    return;
+  }
+  headers.set(CHAIN_HEADER, chain);
 }

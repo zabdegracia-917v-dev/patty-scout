@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHAIN_HEADER,
   ON_BEHALF_OF_HEADER,
+  attachChain,
   attachOnBehalfOf,
+  currentChain,
   currentOnBehalfOf,
   resolveOnBehalfOf,
   runWithRequestContext,
@@ -118,5 +121,43 @@ describe('attachOnBehalfOf — the host guard', () => {
       attachOnBehalfOf(h, 'not a url', AB);
     });
     expect(h.get(ON_BEHALF_OF_HEADER)).toBeNull();
+  });
+});
+
+/**
+ * The payer context (`x-agentbase-chain`). Without it the hosted model gateway refuses every
+ * model call with `402 hosted_model_payer_required`, so the guard that matters most is that it
+ * reaches AgentBase's gateway and nothing else.
+ */
+describe('attachChain — payer context on model calls', () => {
+  it('forwards the inbound chain on a call to the AgentBase gateway', () => {
+    const h = new Headers();
+    runWithRequestContext({ chain: 'chain-abc' }, () => {
+      attachChain(h, `${AB}/proxy/llm/acme/model/v1/chat/completions`, AB);
+    });
+    expect(h.get(CHAIN_HEADER)).toBe('chain-abc');
+    expect(currentChain()).toBeUndefined();
+  });
+
+  it('NEVER sends it to a third-party host', () => {
+    const h = new Headers();
+    runWithRequestContext({ chain: 'chain-abc' }, () => {
+      attachChain(h, 'https://vendor.example.com/v1/chat', AB);
+    });
+    expect(h.get(CHAIN_HEADER)).toBeNull();
+  });
+
+  it('is not fooled by a host that merely starts with the base string', () => {
+    const h = new Headers();
+    runWithRequestContext({ chain: 'chain-abc' }, () => {
+      attachChain(h, `${AB}.evil.com/v1`, AB);
+    });
+    expect(h.get(CHAIN_HEADER)).toBeNull();
+  });
+
+  it('sends nothing when there is no chain, so behaviour is unchanged without one', () => {
+    const h = new Headers();
+    attachChain(h, `${AB}/proxy/llm/acme/model/v1`, AB);
+    expect(h.get(CHAIN_HEADER)).toBeNull();
   });
 });

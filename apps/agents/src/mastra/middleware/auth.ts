@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { AgentCard, SecurityScheme } from '@a2a-js/sdk';
-import { ON_BEHALF_OF_HEADER, runWithRequestContext } from '../lib/request-context';
+import { CHAIN_HEADER, ON_BEHALF_OF_HEADER, runWithRequestContext } from '../lib/request-context';
 
 /**
  * Mastra Hono middleware with two jobs:
@@ -112,7 +112,9 @@ export function createAuthMiddleware() {
     // it explicitly. Absent header → an empty context, and behaviour is
     // unchanged from before OBO existed.
     const onBehalfOf = c.req.header(ON_BEHALF_OF_HEADER)?.trim() || undefined;
-    await runWithRequestContext({ onBehalfOf }, () => next());
+    // The payer context (`x-agentbase-chain`) rides the same way: model calls forward it.
+    const chain = c.req.header(CHAIN_HEADER)?.trim() || undefined;
+    await runWithRequestContext({ onBehalfOf, chain }, () => next());
 
     // 3. When auth is on, make the agent card advertise the bearer scheme.
     if (token && isAgentCardPath(c.req.path)) {
