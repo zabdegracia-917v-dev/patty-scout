@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-record-keeper
+description: "Writes Scout output to the events tracker and the run record, append only. Use when saving searches, adding events, saving reviews of keyword matches, or recording a run."
+---
+
 # Skill: Record keeper
 
 **Kind:** Shared · **Spec rows:** A1 (saves searches), A3 (adds events), Handoff (picked events) · **Written for:** developers changing the tracker.

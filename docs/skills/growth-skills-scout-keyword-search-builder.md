@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-keyword-search-builder
+description: "Builds broad keyword searches for upcoming events from the input sheet and past ratings, then runs them. Use when starting a discovery run or choosing what to search for."
+---
+
 # Skill: Keyword search builder
 
 **Kind:** Workflow · **Spec row:** A1 (builds keyword searches from profiles and past scores) and A2 (finds upcoming events) · **Written for:** developers tuning searches.

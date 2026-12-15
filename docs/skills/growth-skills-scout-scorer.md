@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-scorer
+description: "Gives each event a fit score from 0 to 100 against the input sheet and a short reason tied to the client profiles. Use when scoring events for the tracker or reviewing a score."
+---
+
 # Skill: Scorer
 
 **Kind:** Shared · **Spec row:** A3 (scores each event) · **Written for:** developers and the Growth lead reviewing scores.

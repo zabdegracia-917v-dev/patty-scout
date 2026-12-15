@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-reporter
+description: "Reports each discovery run: what was added, skipped and failed, with the run date, sent to Slack and email. Use when a run finishes or when asked for a run report."
+---
+
 # Skill: Reporter
 
 **Kind:** Shared · **Spec row:** A4 (reports the run: added, skipped, failed; logs the run date) · **Written for:** developers changing run reports.

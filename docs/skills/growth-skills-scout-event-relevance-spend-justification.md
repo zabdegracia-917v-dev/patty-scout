@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-event-relevance-spend-justification
+description: "Judges whether an event fits the client profiles and whether its spend is justified. Use when scoring an event, writing its spend case, or checking it against the ticket limit and spend rules in the input sheet."
+---
+
 # Skill: Event relevance and spend justification
 
 **Kind:** Workflow · **Spec row:** Process step "Add scored events" and the spec's "Scout justifies the event spend" · **Written for:** developers and the Growth team reviewing spend cases.

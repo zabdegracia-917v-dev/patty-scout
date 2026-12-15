@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-learning-loop
+description: "Reviews a finished discovery run against the team ratings and proposes playbook changes for the growth lead to approve. Use when asked to review a run or update the playbook."
+---
+
 # Skill: Learning loop
 
 **Kind:** Shared · **Spec row:** the Playbook page (learning loop, versioned rules the growth lead approves) · **Written for:** developers and the Growth lead.

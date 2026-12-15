@@ -1,3 +1,8 @@
+---
+name: growth-skills-scout-approval-gate
+description: "Who may decide on Scout events and playbook changes. Use when asked who can approve, reject, revise or restore playbook rules, or who decides which events to attend. Growth lead alone approves playbook changes; any team member decides events."
+---
+
 # Skill: Approval gate
 
 **Kind:** Shared · **Spec rows:** G1 (Growth team decides which events to attend and who goes) and Fix gate (Growth lead approves playbook changes) · **Written for:** developers and the Growth lead.
