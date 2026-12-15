@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@mastra/deployer": "^1.82.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "hono": "^4.13.17",
