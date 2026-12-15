@@ -9,7 +9,7 @@ Scout compares its scores with the team's ratings and decisions, proposes up to 
 - **Agent instructions:** `apps/agents/src/mastra/agents/scout.ts`, "Reviewing a run".
 - **Review tools:** `get_run_for_review`, `save_playbook_proposal` in `apps/agents/src/mastra/tools/scout-tools.ts`.
 - **Playbook storage:** `packages/shared/src/scout.ts` (`openProposal`, `approveProposal`, `rejectProposal`, `requestRevision`, `restorePlaybook`, `currentPlaybook`). Versions are kept; restoring makes a new version.
-- **Gate:** the approval gate (see [approval-gate.md](approval-gate.md)). Only the growth lead can approve.
+- **Gate:** the approval gate (see [growth-skills-scout-approval-gate.md](growth-skills-scout-approval-gate.md)). Only the growth lead can approve.
 - **Web:** `apps/web/app/Playbook.tsx` and `apps/web/app/api/playbook/`.
 
 ## Rules this skill follows

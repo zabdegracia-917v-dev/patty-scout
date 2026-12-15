@@ -6,13 +6,13 @@ The Growth spec names seven skills. Each has its own file here, and each file na
 
 | Skill | Kind | File | Where the code is |
 | --- | --- | --- | --- |
-| Scorer | Shared | [scorer.md](scorer.md) | `apps/agents/src/mastra/agents/scout.ts` (step 4), `tools/scout-tools.ts` |
-| Record keeper | Shared | [record-keeper.md](record-keeper.md) | `tools/scout-tools.ts`, `packages/shared/src/scout.ts` |
-| Reporter | Shared | [reporter.md](reporter.md) | `apps/web/app/lib/run-report.ts`, `run-email.ts`, `gmail.ts` |
-| Approval gate | Shared | [approval-gate.md](approval-gate.md) | `apps/web/app/lib/growth-lead.ts`, `api/playbook/*`, `api/events/[id]` |
-| Learning loop | Shared | [learning-loop.md](learning-loop.md) | `tools/scout-tools.ts` (review tools), `packages/shared/src/scout.ts` (playbook) |
-| Keyword search builder | Workflow | [keyword-search-builder.md](keyword-search-builder.md) | `scout.ts` (step 2), `packages/shared/src/event-search.ts` |
-| Event relevance and spend justification | Workflow | [event-relevance-spend-justification.md](event-relevance-spend-justification.md) | `scout.ts` (step 4), `packages/shared/src/keyword-discovery.ts` |
+| Scorer | Shared | [growth-skills-scout-scorer.md](growth-skills-scout-scorer.md) | `apps/agents/src/mastra/agents/scout.ts` (step 4), `tools/scout-tools.ts` |
+| Record keeper | Shared | [growth-skills-scout-record-keeper.md](growth-skills-scout-record-keeper.md) | `tools/scout-tools.ts`, `packages/shared/src/scout.ts` |
+| Reporter | Shared | [growth-skills-scout-reporter.md](growth-skills-scout-reporter.md) | `apps/web/app/lib/run-report.ts`, `run-email.ts`, `gmail.ts` |
+| Approval gate | Shared | [growth-skills-scout-approval-gate.md](growth-skills-scout-approval-gate.md) | `apps/web/app/lib/growth-lead.ts`, `api/playbook/*`, `api/events/[id]` |
+| Learning loop | Shared | [growth-skills-scout-learning-loop.md](growth-skills-scout-learning-loop.md) | `tools/scout-tools.ts` (review tools), `packages/shared/src/scout.ts` (playbook) |
+| Keyword search builder | Workflow | [growth-skills-scout-keyword-search-builder.md](growth-skills-scout-keyword-search-builder.md) | `scout.ts` (step 2), `packages/shared/src/event-search.ts` |
+| Event relevance and spend justification | Workflow | [growth-skills-scout-event-relevance-spend-justification.md](growth-skills-scout-event-relevance-spend-justification.md) | `scout.ts` (step 4), `packages/shared/src/keyword-discovery.ts` |
 
 ## What a skill file can and cannot do
 
