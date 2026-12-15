@@ -11,6 +11,7 @@ import { callAgent } from '../../../../lib/a2a-client';
 import { resourceIdFor } from '../../../../lib/agent-context';
 import { SCOUT_UNAVAILABLE } from '../../../../lib/agent-failure';
 import { getSignedInUser } from '../../../../lib/auth';
+import { growthLeadRefusal } from '../../../../lib/growth-lead';
 import { scoutDb } from '../../../../lib/scout-db';
 import { log } from '../../../../lib/logger';
 
@@ -27,6 +28,8 @@ const Body = z.discriminatedUnion('action', [
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSignedInUser(request.headers);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
+  const refusal = growthLeadRefusal(user.email);
+  if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   const { id } = await params;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!/^[0-9a-f-]{36}$/i.test(id) || !parsed.success) {

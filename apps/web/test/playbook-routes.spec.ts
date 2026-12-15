@@ -50,6 +50,7 @@ const params = { params: Promise.resolve({ id: ID }) };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  process.env.SCOUT_GROWTH_LEAD_EMAILS = 'lead@team.example';
   vi.mocked(getSignedInUser).mockResolvedValue({
     id: 'u1',
     email: 'lead@team.example',
@@ -116,5 +117,24 @@ describe('playbook routes', () => {
     vi.mocked(restorePlaybook).mockResolvedValueOnce({ version: 4 } as never);
     expect((await restore(req('/api/playbook/restore', { version: 1 }))).status).toBe(200);
     expect(restorePlaybook).toHaveBeenLastCalledWith({}, 1, 'lead@team.example');
+  });
+
+  it('lets only the growth lead approve, reject, revise or restore', async () => {
+    vi.mocked(getSignedInUser).mockResolvedValue({ id: 'u2', email: 'member@team.example', name: 'Member' });
+    expect((await decide(req('/x', { action: 'approve' }), params)).status).toBe(403);
+    expect((await decide(req('/x', { action: 'reject' }), params)).status).toBe(403);
+    expect((await decide(req('/x', { action: 'revise', feedback: 'keep it' }), params)).status).toBe(403);
+    expect((await restore(req('/api/playbook/restore', { version: 1 }))).status).toBe(403);
+    expect(approveProposal).not.toHaveBeenCalled();
+    expect(rejectProposal).not.toHaveBeenCalled();
+    expect(restorePlaybook).not.toHaveBeenCalled();
+  });
+
+  it('refuses every approval, with a reason, while no growth lead is set', async () => {
+    delete process.env.SCOUT_GROWTH_LEAD_EMAILS;
+    const res = await decide(req('/x', { action: 'approve' }), params);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/No growth lead is set/);
+    expect(approveProposal).not.toHaveBeenCalled();
   });
 });
