@@ -25,6 +25,20 @@
 - **Look:** APC theme **Kowloon** (AgentBase Studio), Rethink Sans + Bricolage Grotesque loaded with next/font (`apps/web/app/theme/fonts.ts`). See `docs/DESIGN_SYSTEM.md`.
 - Unit 598 ✓, E2E 26/26 ✓.
 - **Hosted on AgentBase:** `patty-scout-a4888d78` (card `scout`), Application subscribed, `PRECAST_LOCAL_AGENTS=0` — the website reaches Scout through the AgentBase proxy; AgentBase answers 402 until the credit is topped up. Search keys are in its Variables namespace (2026-12-01). Render hosts only the website (`render.yaml`).
+- **Local run (2026-12-15):** `pnpm poc` on this Mac with Postgres 16 in Docker on localhost (testing only; the rule is a hosted Postgres, so retire it once the hosted database exists). AgentBase connected; discovery uses SerpApi live.
+- **Envoy hand-off:** `GET /api/handoffs` returns events decided "attend" with attendees (`apps/web/app/lib/handoffs.ts`). Contract not yet agreed with Envoy's owner.
+- **Run report:** sent to Slack when `SCOUT_REPORT_WEBHOOK_URL` is set (`apps/web/app/lib/run-report.ts`); otherwise only logged. Gmail not wired.
+- **Sheets:** the two owner-provided Google Sheets returned no content on export, so input sheet / tracker stay in Postgres until their columns are known and they are shared to be read.
+- **Input sheet from Google Sheets:** `SCOUT_INPUT_SHEET_URL` is read before each run (CSV export; sheet shared "Anyone with the link: Viewer"). Layout: "Setting / Value" rows, template `docs/input-sheet/input-sheet-template.csv`. The owner's sheet was empty when read, so the template must be imported into it first.
+- **Run email (2026-12-15):** HTML with a plain-text part (`apps/web/app/lib/run-email.ts`): dates in Manila time, each new event with its date, city, score, why and spend case, failed searches in plain words, Scout's notes only when nothing was added. Subject: "Scout: N new events added, M searches failed · date".
+- **Gmail reports:** on. `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` are copied from `917v-agent-base-mcps/gmail/.env` (same OAuth client as the other Google servers; token scope `gmail.modify`, verified). `SCOUT_REPORT_EMAIL_TO` takes one address or a comma-separated list; left empty until the owner sets it, so no mail is sent yet.
+- Database: Neon (hosted). Local Docker Postgres stopped, not removed.
+- **Sheet-edit trigger (2026-12-15):** `POST /api/runs/from-sheet` (`apps/web/app/api/runs/from-sheet/route.ts`) is for the Apps Script on the input sheet. It needs `Authorization: Bearer $SCOUT_SHEET_TRIGGER_SECRET` (constant-time check in `apps/web/app/lib/sheet-trigger.ts`; 503 when the secret or `SCOUT_TRIGGER_USER_ID` / `SCOUT_TRIGGER_EMAIL` is unset, 401 on a bad secret). It syncs the sheet only when its SHA-256 changed (`sheet_hash` column). An unchanged sheet starts nothing. Otherwise it runs discovery without syncing twice.
+- **Run logic moved** to `apps/web/app/lib/discovery.ts` (`executeDiscovery`), shared by `POST /api/runs` (button) and the sheet trigger. `apps/web/app/api/runs/route.ts` is now a thin wrapper.
+- **Apps Script written** (`docs/apps-script/scout-sheet-trigger.gs`, syntax-checked only): onEdit with a 2-minute debounce, a 30-minute backup check, and `ngrok-skip-browser-warning`. Owner's account: ab.degracia2190@gmail.com (the sheet owner, since the ownership transfer is blocked by the organisation). Owner must paste it into the sheet's Apps Script, set `SCOUT_TRIGGER_URL` and `SCOUT_TRIGGER_SECRET` in Script Properties, and run `installTriggers()`. Not yet run inside Google.
+- **Handover docs (2026-12-15):** start with [HANDOVER.md](HANDOVER.md) (how the pieces fit, env names, known limits); the Apps Script setup is in [HOWTO-SHEET-TRIGGER.md](HOWTO-SHEET-TRIGGER.md). First live trigger run confirmed by the owner: emails received.
+- **Tunnel:** `ngrok http 47320` is running in the background, public URL `https://yahir-uncomputed-brentley.ngrok-free.dev` (free ngrok URL: changes when ngrok restarts). Checked: no secret → 401; the secret → 200 "unchanged".
+- Unit: web 35 files / 425 tests ✓ (1 skipped), shared 7 files / 88 tests ✓, verify:poc ✓.
 
 ## 2. Next task (overwrite on each handoff)
 
@@ -33,7 +47,12 @@
 3. Decide where the website should be hosted for the team (Render was dropped); until then it runs locally.
 4. When AgentBase credit is back: check every AI step live (discovery, who's there, playbook review), then `pnpm db:provision` for Scout's own database.
 5. Close the page reader's DNS re-resolution gap before inviting the team.
-6. Then: the hand-off of attended events to outreach (needs agreement with whoever owns Envoy).
+6. Envoy hand-off: agree the `GET /api/handoffs` contract with whoever owns Envoy.
+7. Import `docs/input-sheet/input-sheet-template.csv` into the owner's input sheet (File → Import → Replace current sheet), then run discovery. Confirm which of the two sheets is the input sheet; `SCOUT_INPUT_SHEET_URL` currently points at sheet 1.
+8. Gmail: create the Google Cloud OAuth client, enable the Gmail API, get a refresh token with `gmail.send`, then fill `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and `SCOUT_REPORT_EMAIL_TO` in `.env`.
+9. Set `SCOUT_REPORT_WEBHOOK_URL` (Slack incoming webhook) if Slack is wanted too.
+10. Tracker write-back to Google Sheets: needs the same OAuth grant with Sheets write scope; not started.
+11. Growth spec gaps (checked 2026-12-15): (a) approvals have no role check: any signed-in user can approve playbook changes and decide events; the spec says Growth lead only (owner will handle this later as an AgentBase skill); (b) discovery starts from the button and the trigger endpoint; the **Apps Script on the input sheet is not written yet** (needs: owner decision on account, a 2-minute debounce, a 30-minute backup timer, ngrok URL in Script Properties, `ngrok-skip-browser-warning` header); (c) event spend rules are not an input; spend case is AI judgment only; (d) only one event is rated so far; the spec asks for 5 to 10; (e) web app not hosted; (f) Envoy hand-off is an endpoint only, Envoy not built; (g) three searches timed out on the 2026-12-15 run.
 
 ## 3. Resume prompt (paste into the next agent)
 

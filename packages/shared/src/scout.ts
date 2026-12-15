@@ -31,6 +31,10 @@ export interface InputSheet {
   monthsAhead: number;
   /** Target accounts: marked first when an event lists them as speakers, sponsors… */
   targetCompanies: string[];
+  /** Highest ticket price (PHP) worth the spend; null = no limit. Events above it are flagged. */
+  maxTicketPhp: number | null;
+  /** Free-text spend rules from the growth team; Scout applies them when it writes the spend case. */
+  spendRules: string;
 }
 
 export const EVENT_SOURCES = ['google', 'eventbrite', 'linkedin'] as const;
@@ -141,6 +145,9 @@ export const SAMPLE_INPUT_SHEET: InputSheet = {
   regions: ['Metro Manila', 'Cebu', 'Singapore'],
   monthsAhead: 4,
   targetCompanies: ['BPI', 'GCash', 'Maya', 'UnionBank', 'Pru Life UK'],
+  maxTicketPhp: 5000,
+  spendRules:
+    'Attend when the ticket is PHP 5,000 or less, or when two or more target companies speak or sponsor.',
 };
 
 // ── Pure rules ────────────────────────────────────────────────────────────────
@@ -354,6 +361,9 @@ export async function ensureScoutTables(db: Queryable): Promise<void> {
   await db.query(
     `ALTER TABLE ${P} ADD COLUMN IF NOT EXISTS target_companies text[] NOT NULL DEFAULT '{}'`,
   );
+  await db.query(`ALTER TABLE ${P} ADD COLUMN IF NOT EXISTS max_ticket_php integer NULL`);
+  await db.query(`ALTER TABLE ${P} ADD COLUMN IF NOT EXISTS spend_rules text NOT NULL DEFAULT ''`);
+  await db.query(`ALTER TABLE ${P} ADD COLUMN IF NOT EXISTS sheet_hash text NULL`);
   await db.query(`ALTER TABLE ${R}
     ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'ai',
     ADD COLUMN IF NOT EXISTS reviewed int NOT NULL DEFAULT 0,
@@ -370,6 +380,8 @@ export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
     regions: string[];
     months_ahead: number;
     target_companies: string[] | null;
+    max_ticket_php: number | null;
+    spend_rules: string | null;
   }>(`SELECT * FROM ${P} WHERE id = 1`);
   const r = rows[0];
   return r
@@ -380,6 +392,8 @@ export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
         regions: r.regions,
         monthsAhead: r.months_ahead,
         targetCompanies: r.target_companies ?? [],
+        maxTicketPhp: r.max_ticket_php ?? null,
+        spendRules: r.spend_rules ?? '',
       }
     : null;
 }
@@ -387,13 +401,24 @@ export async function getInputSheet(db: Queryable): Promise<InputSheet | null> {
 export async function saveInputSheet(db: Queryable, s: InputSheet, by: string): Promise<void> {
   await db.query(
     `INSERT INTO ${P} (id, event_types, industries, client_profiles, regions, months_ahead,
-       target_companies, updated_by)
-     VALUES (1,$1,$2,$3,$4,$5,$6,$7)
+       target_companies, max_ticket_php, spend_rules, updated_by)
+     VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9)
      ON CONFLICT (id) DO UPDATE SET event_types = EXCLUDED.event_types, industries = EXCLUDED.industries,
        client_profiles = EXCLUDED.client_profiles, regions = EXCLUDED.regions,
        months_ahead = EXCLUDED.months_ahead, target_companies = EXCLUDED.target_companies,
+       max_ticket_php = EXCLUDED.max_ticket_php, spend_rules = EXCLUDED.spend_rules,
        updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [s.eventTypes, s.industries, s.clientProfiles, s.regions, s.monthsAhead, s.targetCompanies, by],
+    [
+      s.eventTypes,
+      s.industries,
+      s.clientProfiles,
+      s.regions,
+      s.monthsAhead,
+      s.targetCompanies,
+      s.maxTicketPhp,
+      s.spendRules,
+      by,
+    ],
   );
 }
 
@@ -434,6 +459,18 @@ function toRun(r: RunRow): DiscoveryRun {
 }
 
 /** A new run, unless one is already going (one run at a time). */
+/** Fingerprint of the input sheet as last read from Google Sheets; null before the first sync. */
+export async function getSheetHash(db: Queryable): Promise<string | null> {
+  const { rows } = await db.query<{ sheet_hash: string | null }>(
+    `SELECT sheet_hash FROM ${P} WHERE id = 1`,
+  );
+  return rows[0]?.sheet_hash ?? null;
+}
+
+export async function setSheetHash(db: Queryable, hash: string): Promise<void> {
+  await db.query(`UPDATE ${P} SET sheet_hash = $1 WHERE id = 1`, [hash]);
+}
+
 export async function startRun(db: Queryable, by: string): Promise<DiscoveryRun | null> {
   // A run older than 15 minutes that never finished is treated as failed.
   await db.query(

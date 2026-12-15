@@ -17,6 +17,8 @@ interface Form {
   regions: string;
   monthsAhead: string;
   targetCompanies: string;
+  maxTicketPhp: string;
+  spendRules: string;
 }
 
 /** H1 — the growth team says what kinds of events and people Scout should look for. */
@@ -40,6 +42,8 @@ export function InputSheet() {
           regions: d.sheet.regions.join(', '),
           monthsAhead: String(d.sheet.monthsAhead),
           targetCompanies: (d.sheet.targetCompanies ?? []).join('\n'),
+          maxTicketPhp: d.sheet.maxTicketPhp === null ? '' : String(d.sheet.maxTicketPhp),
+          spendRules: d.sheet.spendRules ?? '',
         });
       })
       .catch(() => setError('Could not load the input sheet.'));
@@ -60,6 +64,8 @@ export function InputSheet() {
         regions: splitList(form.regions),
         monthsAhead: Number(form.monthsAhead),
         targetCompanies: splitList(form.targetCompanies),
+        maxTicketPhp: form.maxTicketPhp.trim() ? Number(form.maxTicketPhp.replace(/[,\s]/g, '')) : null,
+        spendRules: form.spendRules,
       }),
     });
     setSaving(false);
@@ -137,6 +143,21 @@ export function InputSheet() {
             value={form.targetCompanies}
             rows={4}
             onChange={set('targetCompanies')}
+          />
+          <TextInput
+            label="Max ticket (PHP)"
+            isOptional
+            description="The highest ticket price worth the spend, in pesos. Leave blank for no limit. Events above it are flagged."
+            value={form.maxTicketPhp}
+            onChange={set('maxTicketPhp')}
+          />
+          <TextArea
+            label="Spend rules"
+            isOptional
+            description="When is an event worth the spend? Scout applies these when it writes each event’s spend case."
+            value={form.spendRules}
+            rows={3}
+            onChange={set('spendRules')}
           />
           {error && <Banner status="error" title={error} />}
           {saved && (

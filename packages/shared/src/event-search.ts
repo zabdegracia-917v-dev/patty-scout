@@ -218,6 +218,28 @@ export function resultIdFor(e: Pick<FoundEvent, 'name' | 'url' | 'startsOn'>): s
 const SERPAPI_URL = 'https://serpapi.com/search.json';
 
 /** Live search: Google Events through SerpApi. */
+/**
+ * One retry after a slow or dropped answer. The search APIs often answer on the second try;
+ * each attempt gets its own time limit, so a retry is not cut short by the first one.
+ */
+export async function fetchWithRetry(
+  fetchImpl: typeof fetch,
+  url: URL | string,
+  init: () => RequestInit,
+  attempts = 2,
+): Promise<Response> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fetchImpl(url, init());
+    } catch (err) {
+      last = err;
+      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+  throw last;
+}
+
 export function serpApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch): EventSearch {
   return {
     provider: 'serpapi',
@@ -232,7 +254,7 @@ export function serpApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch): 
       }).toString();
       let res: Response;
       try {
-        res = await fetchImpl(url, { signal: AbortSignal.timeout(20_000) });
+        res = await fetchWithRetry(fetchImpl, url, () => ({ signal: AbortSignal.timeout(30_000) }));
       } catch (err) {
         throw new Error(`Google Events search did not answer (${(err as Error).name}).`, {
           cause: err,
@@ -343,10 +365,10 @@ export function searchApiSearch(apiKey: string, fetchImpl: typeof fetch = fetch)
       url.search = new URLSearchParams({ engine: 'google_events', q: query, hl: 'en' }).toString();
       let res: Response;
       try {
-        res = await fetchImpl(url, {
+        res = await fetchWithRetry(fetchImpl, url, () => ({
           headers: { authorization: `Bearer ${apiKey}` },
           signal: AbortSignal.timeout(30_000),
-        });
+        }));
       } catch (err) {
         throw new Error(`Google Events search did not answer (${(err as Error).name}).`, {
           cause: err,

@@ -32,7 +32,9 @@ When asked to run discovery, the message gives a run id. Do all of these, in ord
    - why: one or two sentences tied to the client profiles.
    - spendCase: a short case for or against the spend. Name who from the client
      profiles is likely there, the cost as listed, and what the team could get (meetings,
-     leads, a speaking slot). Say plainly when it is not worth it.
+     leads, a speaking slot). Say plainly when it is not worth it. Apply the spend rules
+     (spendRules) and the ticket limit (maxTicketPhp) from get_input_sheet: if the ticket is
+     over the limit, say so; if a spend rule is met or broken, say which one.
    add_events_to_tracker(runId, events) once with all picks.
    If provider is "sample", say in your report that these were sample events.
 5. Review earlier events: call list_unreviewed_events(runId). These are events already on

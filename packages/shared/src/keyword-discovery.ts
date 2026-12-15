@@ -121,6 +121,22 @@ export interface KeywordMatch {
 }
 
 /** Pure: whether an event matches the input sheet by keywords, and how it is labelled. */
+/**
+ * The spend note for a keyword match (no AI review): the ticket against the team's limit, said
+ * plainly. The first price in the listing is used; "Free" or no price leaves the check open.
+ */
+export function spendNote(ticket: string | null | undefined, maxTicketPhp: number | null): string {
+  const shown = ticket?.trim() || 'not listed';
+  const first = ticket?.match(/\d[\d,]*/)?.[0];
+  const price = first ? Number(first.replace(/,/g, '')) : NaN;
+  const note = 'Not assessed by Scout’s AI (keyword match).';
+  if (maxTicketPhp === null) return `${note} Ticket: ${shown}.`;
+  const limit = `PHP ${maxTicketPhp.toLocaleString('en-US')}`;
+  if (Number.isNaN(price)) return `${note} Ticket: ${shown}. The ${limit} limit could not be checked.`;
+  if (price > maxTicketPhp) return `Over the ${limit} ticket limit (ticket: ${shown}). ${note}`;
+  return `Within the ${limit} ticket limit (ticket: ${shown}). ${note}`;
+}
+
 export function keywordMatch(e: FoundEvent, sheet: InputSheet): KeywordMatch | null {
   const text = `${e.name} ${e.description}`;
   const industries = sheet.industries.filter((i) => wordsFor(i).some((w) => mentions(text, w)));
@@ -150,7 +166,7 @@ export function keywordMatch(e: FoundEvent, sheet: InputSheet): KeywordMatch | n
     eventType,
     industries: industries.length ? industries : ['General business'],
     why: `Matched by keywords, not reviewed by Scout: it ${reasons.join(', ')}.`,
-    spendCase: `Not assessed: Scout’s AI was not available for this run. Ticket: ${e.ticketCost ?? 'not listed'}.`,
+    spendCase: spendNote(e.ticketCost, sheet.maxTicketPhp),
   };
 }
 

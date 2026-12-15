@@ -6,6 +6,7 @@ export * from './database.js';
 export * from './env.js';
 export * from './types.js';
 export * from './scout.js';
+export * from './sheets.js';
 export * from './event-search.js';
 export * from './event-samples.js';
 export * from './keyword-discovery.js';

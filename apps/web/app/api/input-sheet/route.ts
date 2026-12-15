@@ -27,6 +27,10 @@ const Body = z.object({
   monthsAhead: z.number().int().min(1).max(12),
   /** Companies we want to meet; optional, up to 100. */
   targetCompanies: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
+  /** Highest ticket (PHP) worth the spend; null = no limit. */
+  maxTicketPhp: z.number().int().min(0).max(100_000_000).nullable().default(null),
+  /** Free-text spend rules; optional. */
+  spendRules: z.string().trim().max(1000).default(''),
 });
 
 /** PUT /api/input-sheet — save the input sheet Scout searches from. */
