@@ -149,9 +149,21 @@ describe('Scout routes', () => {
     vi.mocked(startRun).mockResolvedValueOnce({ id: ID } as never);
     vi.mocked(callAgent).mockResolvedValue({ ok: true, text: 'done' } as never);
     vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 3 } as never);
-    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(200);
+    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(202);
     expect(vi.mocked(callAgent).mock.calls[0]![1]).toBe(`Run discovery. Run id: ${ID}.`);
-    expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'done', summary: 'done' });
+    await vi.waitFor(() =>
+      expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'done', summary: 'done' }),
+    );
+  });
+
+  it('answers at once with the run, and finishes it in the background', async () => {
+    vi.mocked(startRun).mockResolvedValueOnce({ id: ID, status: 'running' } as never);
+    vi.mocked(callAgent).mockResolvedValue({ ok: true, text: 'done' } as never);
+    vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 1 } as never);
+    const res = await startRunRoute(req('/api/runs', 'POST'));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ run: { id: ID, status: 'running' } });
+    await vi.waitFor(() => expect(finishRun).toHaveBeenCalled());
   });
 
   it('falls back to keyword discovery when Scout does not answer, and says so', async () => {
@@ -165,8 +177,8 @@ describe('Scout routes', () => {
     });
     vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 5, mode: 'keywords' } as never);
     const res = await startRunRoute(req('/api/runs', 'POST'));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ keywordsOnly: true });
+    expect(res.status).toBe(202);
+    await vi.waitFor(() => expect(finishRun).toHaveBeenCalled());
     expect(vi.mocked(runKeywordDiscovery).mock.calls[0]![1]).toBe(ID);
     const outcome = vi.mocked(finishRun).mock.calls[0]![2];
     expect(outcome).toMatchObject({ status: 'done', mode: 'keywords' });
@@ -178,17 +190,21 @@ describe('Scout routes', () => {
     vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
     vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
     vi.mocked(runKeywordDiscovery).mockRejectedValue(new Error('database down'));
-    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(502);
-    expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'failed', summary: null });
+    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(202);
+    await vi.waitFor(() =>
+      expect(finishRun).toHaveBeenCalledWith({}, ID, { status: 'failed', summary: null }),
+    );
   });
 
-  it('explains a database outage instead of crashing, even when recording the failure fails', async () => {
+  it('records the run as failed, without crashing, when the database is down during the fallback', async () => {
     vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
     vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
     vi.mocked(runKeywordDiscovery).mockRejectedValue(new Error('getaddrinfo ENOTFOUND db.example'));
     vi.mocked(finishRun).mockRejectedValue(new Error('getaddrinfo ENOTFOUND db.example'));
     const res = await startRunRoute(req('/api/runs', 'POST'));
-    expect(res.status).toBe(502);
-    expect((await res.json()).error).toMatch(/could not reach its database/);
+    expect(res.status).toBe(202);
+    await vi.waitFor(() => expect(finishRun).toHaveBeenCalledTimes(1));
+    // The browser learns the outcome from the run list, so the request itself stays up.
+    expect(await res.json()).toMatchObject({ run: expect.anything() });
   });
 });

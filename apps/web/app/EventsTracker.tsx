@@ -21,6 +21,30 @@ import {
 } from '@precast/shared';
 
 type Filter = 'rate' | 'decide' | 'attend' | 'skip';
+
+/** What the run button gets back: the run, or why it has no result. */
+interface RunOutcome {
+  run?: DiscoveryRun;
+  keywordsOnly?: boolean;
+  error?: string;
+}
+
+/**
+ * Poll the run list until this run is no longer "running", for up to about 15 minutes.
+ * A run that never finishes is reported as still going, not as failed.
+ */
+async function waitForRun(id: string): Promise<RunOutcome> {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const res = await fetch('/api/runs');
+    const body = (await res.json().catch(() => ({}))) as { runs?: DiscoveryRun[] };
+    const run = body.runs?.find((r) => r.id === id);
+    if (run && run.status !== 'running') {
+      return { run, keywordsOnly: run.mode === 'keywords' };
+    }
+  }
+  return { error: 'The run is still going. Check the runs list in a few minutes.' };
+}
 const FILTERS: { value: Filter; label: string; test: (e: TrackedEvent) => boolean }[] = [
   { value: 'rate', label: 'To rate', test: (e) => e.decision === 'new' && !e.rating },
   { value: 'decide', label: 'To decide', test: (e) => e.decision === 'new' && !!e.rating },
@@ -195,20 +219,20 @@ export function EventsTracker() {
     setRunning(true);
     setMessage(null);
     const res = await fetch('/api/runs', { method: 'POST' });
-    const d = (await res.json().catch(() => ({}))) as {
-      run?: DiscoveryRun;
-      keywordsOnly?: boolean;
-      error?: string;
-    };
+    const started = (await res.json().catch(() => ({}))) as RunOutcome;
+    // 202: the run carries on in the background, so wait for its result.
+    const d: RunOutcome =
+      res.status === 202 && started.run ? await waitForRun(started.run.id) : started;
+    const ok = res.ok && !d.error && d.run?.status !== 'failed';
     setRunning(false);
     setMessage(
-      res.ok && d.run && d.keywordsOnly
+      ok && d.run && d.keywordsOnly
         ? {
             ok: false,
             warn: true,
             text: `Scout’s AI didn’t answer, so this run matched events by keywords: ${d.run.added} added, ${d.run.duplicates} already on the tracker. They are marked “Keyword match” and were not reviewed by Scout.`,
           }
-        : res.ok && d.run
+        : ok && d.run
           ? {
               ok: true,
               text: `Run finished: ${d.run.added} new event${d.run.added === 1 ? '' : 's'} added${d.run.reviewed ? `, ${d.run.reviewed} earlier event${d.run.reviewed === 1 ? '' : 's'} reviewed by Scout` : ''}, ${d.run.duplicates} duplicate${d.run.duplicates === 1 ? '' : 's'} skipped.`,

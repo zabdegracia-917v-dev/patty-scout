@@ -59,12 +59,45 @@ export async function executeDiscovery(
     }
   }
   const run = await startRun(db, actor.email);
-  if (!run) {
-    return {
-      status: 409,
-      body: { error: 'A run is already going. Wait for it to finish.' },
-    };
+  if (!run) return runAlreadyGoing();
+  return finishDiscovery(db, actor, run);
+}
+
+function runAlreadyGoing(): DiscoveryResult {
+  return {
+    status: 409,
+    body: { error: 'A run is already going. Wait for it to finish.' },
+  };
+}
+
+/**
+ * Start a run and answer at once (202 with the run), while the agent call and the keyword
+ * fallback finish in the background. Used by the button: a run can take longer than the
+ * hosting gateway waits for an answer, and the browser then shows a 502 even though the run
+ * is still going. The browser polls GET /api/runs for the result instead.
+ */
+export async function startDiscoveryInBackground(
+  db: Queryable,
+  actor: RunActor,
+): Promise<DiscoveryResult> {
+  try {
+    await syncInputSheet(db, actor.email);
+  } catch (err) {
+    return { status: 422, body: { error: (err as Error).message } };
   }
+  const run = await startRun(db, actor.email);
+  if (!run) return runAlreadyGoing();
+  void finishDiscovery(db, actor, run).catch((err) =>
+    log.error({ runId: run.id, err: (err as Error).message }, 'background discovery crashed'),
+  );
+  return { status: 202, body: { run } };
+}
+
+async function finishDiscovery(
+  db: Queryable,
+  actor: RunActor,
+  run: DiscoveryRun,
+): Promise<DiscoveryResult> {
   const reply = await callAgent('scout', `Run discovery. Run id: ${run.id}.`, {
     resourceId: resourceIdFor(actor),
     onBehalfOf: actor.id,
