@@ -13,6 +13,8 @@ import {
   appendEvent,
   cacheResults,
   isUpcoming,
+  listEvents,
+  pastRelevance,
   recordFailure,
   recordSeen,
   saveSearches,
@@ -21,6 +23,7 @@ import {
   type InputSheet,
   type KeywordSearch,
   type Queryable,
+  type RelevanceStat,
 } from './scout.js';
 import { resultIdFor } from './event-search.js';
 
@@ -29,8 +32,21 @@ export const MAX_KEYWORD_SEARCHES = 4;
 /** A keyword match is never scored as confidently as a reviewed one. */
 export const KEYWORD_SCORE_CAP = 80;
 
+/** A type or industry counts as liked once the team has rated this many events with it… */
+export const PAST_MIN_RATED = 2;
+/** …and its average rating (1 low, 2 medium, 3 high) is at least this. */
+export const PAST_MIN_AVERAGE = 2.5;
+/** Most searches one run takes from past ratings; the rest come from the input sheet. */
+export const MAX_PAST_SEARCHES = 2;
+
+/** The team's past ratings, as `pastRelevance` gives them. */
+export interface PastSignals {
+  byEventType: RelevanceStat[];
+  byIndustry: RelevanceStat[];
+}
+
 /** Broad searches, because Google Events returns nothing for narrow ones. */
-export function buildKeywordSearches(sheet: InputSheet): KeywordSearch[] {
+function sheetSearches(sheet: InputSheet): KeywordSearch[] {
   const regions = sheet.regions.map((r) => r.trim()).filter(Boolean);
   const searches: KeywordSearch[] = regions.slice(0, 3).map((r) => ({
     query: `conferences in ${r}`,
@@ -42,7 +58,46 @@ export function buildKeywordSearches(sheet: InputSheet): KeywordSearch[] {
       why: 'Built from the input sheet’s first region (no AI).',
     });
   }
-  return searches.slice(0, MAX_KEYWORD_SEARCHES);
+  return searches;
+}
+
+/**
+ * Searches for the event types and industries the team rated well, in the first region.
+ * Event types come first, then industries; each stat must have enough ratings and a high
+ * enough average. Low-rated types and industries are never searched for.
+ */
+export function pastSearches(past: PastSignals, sheet: InputSheet): KeywordSearch[] {
+  const region = sheet.regions.map((r) => r.trim()).find(Boolean);
+  if (!region) return [];
+  const liked = (stats: RelevanceStat[]) =>
+    stats
+      .filter((s) => s.rated >= PAST_MIN_RATED && s.average >= PAST_MIN_AVERAGE)
+      .sort((a, b) => b.average - a.average || b.rated - a.rated);
+  const why = (s: RelevanceStat) =>
+    `Built from past ratings (no AI): the team rated ${s.key} events ${s.average.toFixed(1)} ` +
+    `on average across ${s.rated} rated (1 low, 3 high).`;
+  const searches: KeywordSearch[] = [
+    ...liked(past.byEventType).map((s) => ({
+      query: `${s.key.toLowerCase()} in ${region}`,
+      why: why(s),
+    })),
+    ...liked(past.byIndustry).map((s) => ({
+      query: `${s.key.toLowerCase()} events in ${region}`,
+      why: why(s),
+    })),
+  ];
+  return searches.slice(0, MAX_PAST_SEARCHES);
+}
+
+/**
+ * The searches for one run, at most MAX_KEYWORD_SEARCHES. With past ratings, up to
+ * MAX_PAST_SEARCHES come from them and the input sheet fills the rest. Without any, the
+ * searches are the input sheet's alone, as before.
+ */
+export function buildKeywordSearches(sheet: InputSheet, past?: PastSignals): KeywordSearch[] {
+  const fromPast = past ? pastSearches(past, sheet) : [];
+  const fromSheet = sheetSearches(sheet).slice(0, MAX_KEYWORD_SEARCHES - fromPast.length);
+  return [...fromSheet, ...fromPast];
 }
 
 /** Words that count as a mention of an industry, beyond its own name. */
@@ -185,7 +240,8 @@ export async function runKeywordDiscovery(
   search: EventSearch,
   now: Date,
 ): Promise<KeywordRunResult> {
-  const searches = buildKeywordSearches(sheet);
+  const past = pastRelevance(await listEvents(db));
+  const searches = buildKeywordSearches(sheet, past);
   await saveSearches(db, runId, searches);
   let added = 0;
   let duplicates = 0;

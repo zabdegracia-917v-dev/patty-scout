@@ -73,3 +73,42 @@ describe('keywordMatch', () => {
     expect(keywordMatch(ev({ name: 'Bankside Food Fair' }), sheet)).toBeNull();
   });
 });
+
+describe('buildKeywordSearches with past ratings (SCOUT-KEYWORDS-002)', () => {
+  const stat = (key: string, average: number, rated: number) => ({
+    key,
+    average,
+    rated,
+    attended: 0,
+  });
+  const none = { byEventType: [], byIndustry: [] };
+
+  it('is the input sheet’s searches alone when there are no past ratings', () => {
+    expect(buildKeywordSearches(sheet, none).map((s) => s.query)).toEqual(
+      buildKeywordSearches(sheet).map((s) => s.query),
+    );
+  });
+
+  it('adds up to two searches from well-rated types and industries, and keeps the total at the cap', () => {
+    const searches = buildKeywordSearches(sheet, {
+      byEventType: [stat('Summit', 2.8, 4)],
+      byIndustry: [stat('Fintech', 2.6, 3)],
+    });
+    expect(searches).toHaveLength(MAX_KEYWORD_SEARCHES);
+    expect(searches.slice(-2).map((s) => s.query)).toEqual([
+      'summit in Metro Manila',
+      'fintech events in Metro Manila',
+    ]);
+    expect(searches[0]!.query).toBe('conferences in Metro Manila');
+    expect(searches[2]!.why).toMatch(/rated Summit events 2\.8 on average across 4 rated/);
+  });
+
+  it('never searches for a low-rated type, or one with too few ratings', () => {
+    const searches = buildKeywordSearches(sheet, {
+      byEventType: [stat('Trade show', 1.2, 5), stat('Expo', 3, 1)],
+      byIndustry: [stat('Telco', 1.5, 4)],
+    });
+    expect(searches.map((s) => s.query).join(' ')).not.toMatch(/trade show|expo|telco/);
+    expect(searches).toHaveLength(MAX_KEYWORD_SEARCHES);
+  });
+});
