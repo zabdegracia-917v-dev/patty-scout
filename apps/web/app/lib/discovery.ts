@@ -14,6 +14,7 @@ import { SCOUT_UNAVAILABLE } from './agent-failure';
 import { syncInputSheet } from './input-sheet-sync';
 import { webEventSearch } from './event-search';
 import { sendRunReport } from './run-report';
+import { startPlaybookReview } from './playbook-review';
 import { log } from './logger';
 
 /** Who starts a run: a signed-in person, or the sheet trigger acting for the owner. */
@@ -25,6 +26,21 @@ export interface RunActor {
 export interface DiscoveryResult {
   status: number;
   body: Record<string, unknown>;
+}
+
+/**
+ * The learning loop: once a run Scout answered is finished, ask Scout to propose playbook
+ * changes from it. Runs in the background and never fails the run. A review already waiting
+ * is left alone (409). Keyword-only runs are skipped, since Scout did not answer them.
+ */
+function proposeAfterRun(db: Queryable, actor: RunActor, runId: string) {
+  void startPlaybookReview(db, actor, runId)
+    .then((r) => {
+      if (r.status !== 409) log.info({ runId, status: r.status }, 'playbook review after run');
+    })
+    .catch((err) =>
+      log.error({ runId, err: (err as Error).message }, 'playbook review after run crashed'),
+    );
 }
 
 /** Email/Slack report for a finished run, with the events it added. Never fails the run. */
@@ -79,11 +95,14 @@ function runAlreadyGoing(): DiscoveryResult {
 export async function startDiscoveryInBackground(
   db: Queryable,
   actor: RunActor,
+  options: { alreadySynced?: boolean } = {},
 ): Promise<DiscoveryResult> {
-  try {
-    await syncInputSheet(db, actor.email);
-  } catch (err) {
-    return { status: 422, body: { error: (err as Error).message } };
+  if (!options.alreadySynced) {
+    try {
+      await syncInputSheet(db, actor.email);
+    } catch (err) {
+      return { status: 422, body: { error: (err as Error).message } };
+    }
   }
   const run = await startRun(db, actor.email);
   if (!run) return runAlreadyGoing();
@@ -106,6 +125,7 @@ async function finishDiscovery(
     const done = await finishRun(db, run.id, { status: 'done', summary: reply.text ?? '' });
     log.info({ runId: run.id, added: done?.added, by: actor.id }, 'discovery run finished');
     await reportRun(db, done);
+    proposeAfterRun(db, actor, run.id);
     return { status: 200, body: { run: done } };
   }
 

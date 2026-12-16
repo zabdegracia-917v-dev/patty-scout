@@ -10,4 +10,5 @@ export * from './sheets.js';
 export * from './event-search.js';
 export * from './event-samples.js';
 export * from './keyword-discovery.js';
+export * from './past-events.js';
 export * from './whos-there.js';

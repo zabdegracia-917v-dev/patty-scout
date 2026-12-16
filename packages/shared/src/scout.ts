@@ -37,7 +37,7 @@ export interface InputSheet {
   spendRules: string;
 }
 
-export const EVENT_SOURCES = ['google', 'eventbrite', 'linkedin'] as const;
+export const EVENT_SOURCES = ['google', 'eventbrite', 'linkedin', 'sheet'] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
 export const EVENT_FORMATS = ['in_person', 'online', 'hybrid'] as const;
@@ -67,10 +67,10 @@ export interface EventDetails {
 }
 
 /** Where a search result came from: live Google Events (via SerpApi or SearchApi), or the sample set. */
-export const EVENT_SEARCH_PROVIDERS = ['serpapi', 'searchapi', 'sample'] as const;
+export const EVENT_SEARCH_PROVIDERS = ['serpapi', 'searchapi', 'sample', 'imported'] as const;
 export type EventSearchProvider = (typeof EVENT_SEARCH_PROVIDERS)[number];
 
-export type AssessedBy = 'scout' | 'keywords';
+export type AssessedBy = 'scout' | 'keywords' | 'imported';
 
 /** `ai`: Scout ran the discovery · `keywords`: Scout's AI did not answer, keywords did. */
 export type RunMode = 'ai' | 'keywords';

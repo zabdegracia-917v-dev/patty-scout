@@ -20,7 +20,7 @@ import {
   type TrackedEvent,
 } from '@precast/shared';
 
-type Filter = 'rate' | 'decide' | 'attend' | 'skip';
+type Filter = 'rate' | 'decide' | 'attend' | 'skip' | 'past';
 
 /** What the run button gets back: the run, or why it has no result. */
 interface RunOutcome {
@@ -47,15 +47,21 @@ async function waitForRun(id: string): Promise<RunOutcome> {
 }
 const FILTERS: { value: Filter; label: string; test: (e: TrackedEvent) => boolean }[] = [
   { value: 'rate', label: 'To rate', test: (e) => e.decision === 'new' && !e.rating },
-  { value: 'decide', label: 'To decide', test: (e) => e.decision === 'new' && !!e.rating },
+  {
+    value: 'decide',
+    label: 'To decide',
+    test: (e) => e.decision === 'new' && !!e.rating && e.assessedBy !== 'imported',
+  },
   { value: 'attend', label: 'Attending', test: (e) => e.decision === 'attend' },
   { value: 'skip', label: 'Skipped', test: (e) => e.decision === 'skip' },
+  { value: 'past', label: 'Past events', test: (e) => e.assessedBy === 'imported' },
 ];
 
 const SOURCE: Record<TrackedEvent['source'], string> = {
   google: 'Google',
   eventbrite: 'Eventbrite',
   linkedin: 'LinkedIn (via Google)',
+  sheet: 'Past events sheet',
 };
 const FORMAT: Record<TrackedEvent['format'], string> = {
   in_person: 'In person',
@@ -117,6 +123,11 @@ function RunReport({ run }: { run: DiscoveryRun }) {
         </Text>
       </summary>
       <div className="mt-2 flex flex-col gap-2">
+        {run.searches.length > 0 && (
+          <Text size="sm" weight="semibold">
+            Searches used
+          </Text>
+        )}
         {run.searches.length > 0 && (
           <ul className="flex flex-col gap-1">
             {run.searches.map((s) => (
@@ -301,24 +312,23 @@ export function EventsTracker() {
 
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border border-border md:grid-cols-[minmax(320px,2fr)_3fr]">
         <div className="flex min-h-0 flex-col border-b border-border md:border-b-0 md:border-r">
-          <div className="border-b border-border p-2">
-            <SegmentedControl
-              label="Show"
-              size="sm"
-              value={filter}
-              onChange={(v) => {
-                setFilter(v as Filter);
-                setSelectedId(null);
-              }}
-            >
-              {FILTERS.map((f) => (
-                <SegmentedControlItem
-                  key={f.value}
-                  value={f.value}
-                  label={`${f.label} (${count(f.value)})`}
-                />
-              ))}
-            </SegmentedControl>
+          <div
+            role="group"
+            aria-label="Show"
+            className="flex flex-wrap gap-2 border-b border-border p-2"
+          >
+            {FILTERS.map((f) => (
+              <Button
+                key={f.value}
+                label={`${f.label} · ${count(f.value)}`}
+                size="sm"
+                variant={f.value === filter ? 'primary' : 'ghost'}
+                onClick={() => {
+                  setFilter(f.value);
+                  setSelectedId(null);
+                }}
+              />
+            ))}
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Events">
             {events === null && (

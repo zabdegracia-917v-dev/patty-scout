@@ -18,6 +18,9 @@ vi.mock('@precast/shared', async (orig) => {
     saveInputSheet: vi.fn(),
     getInputSheet: vi.fn(),
     runKeywordDiscovery: vi.fn(),
+    openProposal: vi.fn(async () => null),
+    getProposal: vi.fn(),
+    rejectProposal: vi.fn(),
   };
 });
 
@@ -25,6 +28,8 @@ import {
   decideEvent,
   finishRun,
   getEvent,
+  getProposal,
+  openProposal,
   runKeywordDiscovery,
   saveInputSheet,
   startRun,
@@ -164,6 +169,29 @@ describe('Scout routes', () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ run: { id: ID, status: 'running' } });
     await vi.waitFor(() => expect(finishRun).toHaveBeenCalled());
+  });
+
+  it('starts a playbook review for a run Scout answered (SCOUT-REVIEW-002)', async () => {
+    vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
+    vi.mocked(callAgent).mockResolvedValue({ ok: true, text: 'done' } as never);
+    vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 1 } as never);
+    vi.mocked(openProposal).mockResolvedValue({ id: 'p1', changes: [] } as never);
+    vi.mocked(getProposal).mockResolvedValue({ id: 'p1', status: 'pending', changes: [] } as never);
+    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(202);
+    await vi.waitFor(() =>
+      expect(openProposal).toHaveBeenCalledWith({}, { runId: ID, requestedBy: 'patty@team.example' }),
+    );
+    expect(vi.mocked(callAgent).mock.calls[1]![1]).toBe('Review the run. Proposal id: p1.');
+  });
+
+  it('does not start a playbook review for a keyword-only run', async () => {
+    vi.mocked(startRun).mockResolvedValue({ id: ID } as never);
+    vi.mocked(callAgent).mockResolvedValue({ ok: false, status: 502 } as never);
+    vi.mocked(runKeywordDiscovery).mockResolvedValue({ searches: [], added: 0, duplicates: 0, failed: 0 });
+    vi.mocked(finishRun).mockResolvedValue({ id: ID, added: 0, mode: 'keywords' } as never);
+    expect((await startRunRoute(req('/api/runs', 'POST'))).status).toBe(202);
+    await vi.waitFor(() => expect(finishRun).toHaveBeenCalled());
+    expect(openProposal).not.toHaveBeenCalled();
   });
 
   it('falls back to keyword discovery when Scout does not answer, and says so', async () => {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { executeDiscovery } from '../../../lib/discovery';
+import { startDiscoveryInBackground } from '../../../lib/discovery';
 import { syncInputSheet } from '../../../lib/input-sheet-sync';
 import { checkSheetTrigger } from '../../../lib/sheet-trigger';
 import { scoutDb } from '../../../lib/scout-db';
@@ -34,7 +34,8 @@ export async function POST(request: Request) {
   }
 
   // The sheet was just synced above, so the discovery run must not sync it again.
-  const result = await executeDiscovery(db, check.actor, { alreadySynced: true });
+  // Answer at once; the run goes on in the background (the trigger only logs the reply).
+  const result = await startDiscoveryInBackground(db, check.actor, { alreadySynced: true });
   return NextResponse.json(
     { status: 'started', started: true, ...result.body },
     { status: result.status },

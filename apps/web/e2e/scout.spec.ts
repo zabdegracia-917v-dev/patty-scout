@@ -73,7 +73,7 @@ test.describe('Scout events tracker (SCOUT-E2E-002)', () => {
     await expect(page.getByRole('checkbox', { name: 'Patty' })).toBeChecked();
     await expect(attend).toBeEnabled();
     await attend.click();
-    await expect(page.getByText('Attending (1)')).toBeVisible();
+    await expect(page.getByText('Attending · 1')).toBeVisible();
     expect(posts).toEqual([
       { rating: 'high' },
       { attendees: ['patty@team.example'] },
