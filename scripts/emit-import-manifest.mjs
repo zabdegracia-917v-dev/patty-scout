@@ -42,6 +42,26 @@ const orchestratorPath = join(root, 'apps', 'agents', 'src', 'mastra', 'agents',
 const DEFAULT_IMPORT = 'orchestrator-only';
 
 /**
+ * The web app is a second deployable in the same repo. AgentBase refuses a
+ * revision without this block ("needs a webApp entry", web_app_target_missing).
+ * Port and Dockerfile must match apps/web/Dockerfile (PORT=47320, EXPOSE 47320).
+ * readinessPath is the web app's health route. requiredRuntimeEnv is filled in
+ * below from the same env schema as requiredEnv.
+ */
+const WEB_APP = {
+  dockerfile: 'apps/web/Dockerfile',
+  port: 47320,
+  readinessPath: '/api/health',
+};
+
+/**
+ * Optional in the env schema, but sign-in cannot work without them on the
+ * hosted web app (the secret and the public address), so the web app's import
+ * gate names them as well.
+ */
+const WEB_SIGN_IN_ENV = ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'];
+
+/**
  * Read `ORCHESTRATOR_ID` from the orchestrator agent module — the single source
  * of truth — without importing it (the module pulls in the whole Mastra agent
  * runtime and this script must run in a bare Node/CI context with no DB/LLM env).
@@ -90,6 +110,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   manifest.orchestration = {
     orchestrator: orchestratorId,
     defaultImport: DEFAULT_IMPORT,
+  };
+  manifest.webApp = {
+    ...WEB_APP,
+    requiredRuntimeEnv: [...new Set([...required, ...WEB_SIGN_IN_ENV])].sort(),
   };
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   console.log('agentbase.import.json requiredEnv =', JSON.stringify(required));

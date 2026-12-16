@@ -32,7 +32,10 @@ function requiredFromSchema(): string[] {
 }
 
 const manifestPath = fileURLToPath(new URL('../../../agentbase.import.json', import.meta.url));
-const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { requiredEnv?: string[] };
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+  requiredEnv?: string[];
+  webApp?: Record<string, unknown>;
+};
 
 describe('agentbase.import.json requiredEnv', () => {
   it('is present and lists at least DATABASE_URL', () => {
@@ -46,5 +49,26 @@ describe('agentbase.import.json requiredEnv', () => {
 
   it('never gates on AgentBase-reserved names', () => {
     for (const name of manifest.requiredEnv ?? []) expect(RESERVED.has(name)).toBe(false);
+  });
+});
+
+/**
+ * WEB-029 — the web app's deployable entry. AgentBase refuses a revision that has no
+ * `webApp` block (web_app_target_missing). Its Dockerfile, port and readiness route must
+ * match apps/web/Dockerfile and the web app's health route.
+ */
+describe('agentbase.import.json webApp', () => {
+  const webApp = (manifest as { webApp?: Record<string, unknown> }).webApp ?? {};
+
+  it('declares the web app Dockerfile, port and readiness route', () => {
+    expect(webApp.dockerfile).toBe('apps/web/Dockerfile');
+    expect(webApp.port).toBe(47320);
+    expect(webApp.readinessPath).toBe('/api/health');
+  });
+
+  it('names the sign-in variables and every schema-required variable', () => {
+    const names = webApp.requiredRuntimeEnv as string[];
+    expect(names).toEqual(expect.arrayContaining(['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL']));
+    expect(names).toEqual(expect.arrayContaining(requiredFromSchema()));
   });
 });

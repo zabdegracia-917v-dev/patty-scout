@@ -3,9 +3,21 @@
   "dockerfile": "apps/agents/Dockerfile",
   "port": 47319,
   "authEnv": "AGENT_API_TOKEN",
-  "requiredEnv": ["DATABASE_URL"],
+  "requiredEnv": [
+    "DATABASE_URL"
+  ],
   "orchestration": {
     "orchestrator": "crew-orchestrator",
     "defaultImport": "orchestrator-only"
+  },
+  "webApp": {
+    "dockerfile": "apps/web/Dockerfile",
+    "port": 47320,
+    "readinessPath": "/api/health",
+    "requiredRuntimeEnv": [
+      "BETTER_AUTH_SECRET",
+      "BETTER_AUTH_URL",
+      "DATABASE_URL"
+    ]
   }
 }
